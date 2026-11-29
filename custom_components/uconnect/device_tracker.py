@@ -57,7 +57,12 @@ class UconnectTracker(TrackerEntity, UconnectEntity):
     async def async_added_to_hass(self) -> None:
         """Follow the vehicle image, shown as the marker on maps."""
         await super().async_added_to_hass()
-        self._image_entity_id = er.async_get(self.hass).async_get_entity_id(
+        # The square marker picture shows the whole car; the vehicle image is
+        # cropped to a square by maps
+        registry = er.async_get(self.hass)
+        self._image_entity_id = registry.async_get_entity_id(
+            Platform.IMAGE, DOMAIN, f"{DOMAIN}_{self.vehicle.vin}_marker"
+        ) or registry.async_get_entity_id(
             Platform.IMAGE, DOMAIN, f"{DOMAIN}_{self.vehicle.vin}_image"
         )
         if self._image_entity_id is None:

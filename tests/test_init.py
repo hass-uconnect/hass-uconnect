@@ -127,7 +127,10 @@ NEW_ENTITIES: dict[str, dict[str, set[str]]] = {
         # The vehicle has CNOW2 and DEEPREFRESH2, which now enable these
         "switch": {"switch_charging"},
         "button": {"button_charge", "button_deep_refresh"},
+        # The square picture of the location's map marker
+        "image": {"marker"},
     },
+    ICE_VIN: {"image": {"marker"}},
 }
 
 

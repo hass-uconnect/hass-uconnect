@@ -102,6 +102,7 @@ const STRINGS = {
     age_hour: "{n} h ago",
     age_day: "{n} d ago",
     position_age: "Position {age}",
+    walk_hint: "Tap the map: walking directions to the car",
     alert_tires: "Check the tire pressure",
     alert_12v: "12 V battery low ({value})",
   },
@@ -197,6 +198,7 @@ const STRINGS = {
     age_hour: "il y a {n} h",
     age_day: "il y a {n} j",
     position_age: "Position {age}",
+    walk_hint: "Toucher la carte : itinéraire à pied jusqu'à la voiture",
     alert_tires: "Vérifier la pression des pneus",
     alert_12v: "Batterie 12 V faible ({value})",
   },
@@ -322,6 +324,18 @@ const formatAge = (hass, stateObj) => {
   return translate(hass, "age_day", { n: Math.round(hours / 24) });
 };
 
+// Walking directions from where the phone is to the car: Apple Maps on Apple
+// devices, Google Maps (the application, or the web) elsewhere
+function walkingDirectionsUrl(latitude, longitude) {
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+  return apple
+    ? `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=w`
+    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=walking`;
+}
+
 class UconnectVehicleCard extends HTMLElement {
   setConfig(config) {
     const cfg = config || {};
@@ -337,7 +351,7 @@ class UconnectVehicleCard extends HTMLElement {
   getCardSize() {
     const cfg = this._config || {};
     let size = 5;
-    if (boolConfig(cfg, "show_image", true)) size += 2;
+    if (boolConfig(cfg, "show_image", false)) size += 2;
     if (boolConfig(cfg, "show_map", true)) size += 2;
     if (boolConfig(cfg, "show_buttons", false)) size += 2;
     if (boolConfig(cfg, "show_indicators", true)) size += 2;
@@ -371,7 +385,7 @@ class UconnectVehicleCard extends HTMLElement {
     return {
       show_indicators: true,
       show_range: true,
-      show_image: true,
+      show_image: false,
       show_map: true,
       show_buttons: false,
       show_actions: true,
@@ -514,17 +528,24 @@ class UconnectVehicleCard extends HTMLElement {
           .map hui-map-card {
             display: block;
             width: 100%;
-            height: 120px;
+            height: 200px;
           }
           .map-mount {
-            height: 120px;
+            height: 200px;
             overflow: hidden;
+            cursor: pointer;
+            /* The car is the marker: whole, unframed, a little larger */
+            --ha-marker-size: 60px;
+            --ha-marker-border-width: 0;
+            --ha-marker-background: transparent;
+            --ha-picture-border-radius: 0;
+            --ha-marker-color: var(--primary-color);
           }
           .map-mount > * {
             height: 100%;
           }
           .map-fallback {
-            height: 120px;
+            height: 200px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -905,11 +926,14 @@ class UconnectVehicleCard extends HTMLElement {
       const mapCard = helpers.createCardElement({
         type: "map",
         entities: [trackerEntityId],
-        default_zoom: 14,
+        default_zoom: 17,
         // The trip trail draws a line to the car, off unless asked for
         hours_to_show: trail ? 24 : 0,
         aspect_ratio: "16:6",
       });
+      // As in a sections grid: the map fills the mount's height instead of
+      // following the aspect ratio (kept for older frontends)
+      mapCard.layout = "grid";
       mapCard.hass = hass;
       return mapCard;
     } catch {
@@ -945,7 +969,7 @@ class UconnectVehicleCard extends HTMLElement {
 
     if (this._cachedMapCard && this._cachedMapTracker === mapKey) {
       this._cachedMapCard.hass = hass;
-      if (this._mapAgeEl) this._mapAgeEl.textContent = age ? translate(hass, "position_age", { age }) : "";
+      if (this._mapAgeEl) this._mapAgeEl.textContent = this._mapCaption(hass, age);
       return;
     }
 
@@ -957,13 +981,14 @@ class UconnectVehicleCard extends HTMLElement {
 
     const wrapper = document.createElement("div");
     wrapper.className = "map";
+    this._listenWalkTap(wrapper, trackerEntityId);
     const mapMount = document.createElement("div");
     mapMount.className = "map-mount";
     mapMount.innerHTML = `<div class="map-fallback">${escapeHtml(translate(hass, "loading_map"))}</div>`;
     wrapper.appendChild(mapMount);
     const ageEl = document.createElement("div");
     ageEl.className = "map-age";
-    ageEl.textContent = age ? translate(hass, "position_age", { age }) : "";
+    ageEl.textContent = this._mapCaption(hass, age);
     this._mapAgeEl = ageEl;
     target.replaceChildren(wrapper, ageEl);
 
@@ -978,6 +1003,45 @@ class UconnectVehicleCard extends HTMLElement {
       this._cachedMapTracker = mapKey;
       mapMount.replaceChildren(mapCard);
     });
+  }
+
+  _mapCaption(hass, age) {
+    const parts = [];
+    if (age) parts.push(translate(hass, "position_age", { age }));
+    parts.push(translate(hass, "walk_hint"));
+    return parts.join(" · ");
+  }
+
+  // A tap on the map (not a drag, not one of its controls) opens walking
+  // directions to the car in the phone's maps application
+  _listenWalkTap(wrapper, trackerEntityId) {
+    let down = null;
+    wrapper.addEventListener("pointerdown", (ev) => {
+      down = { x: ev.clientX, y: ev.clientY };
+    });
+    wrapper.addEventListener(
+      "click",
+      (ev) => {
+        const start = down;
+        down = null;
+        if (!start || Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 8) return;
+        const onControl = ev.composedPath().some(
+          (el) =>
+            el instanceof Element &&
+            (el.matches("a, button, ha-icon-button, input") ||
+              el.classList.contains("leaflet-control") ||
+              el.classList.contains("maplibregl-ctrl"))
+        );
+        if (onControl) return;
+        const attrs = this._hass?.states?.[trackerEntityId]?.attributes;
+        const url = walkingDirectionsUrl(attrs?.latitude, attrs?.longitude);
+        if (!url) return;
+        // Not the marker's more-info dialog: the tap is for the directions
+        ev.stopPropagation();
+        window.open(url, "_blank", "noopener");
+      },
+      true
+    );
   }
 
   _setHtml(el, html) {
@@ -1025,7 +1089,7 @@ class UconnectVehicleCard extends HTMLElement {
 
     const showIndicators = boolConfig(cfg, "show_indicators", true);
     const showRange = boolConfig(cfg, "show_range", true);
-    const showImage = boolConfig(cfg, "show_image", true);
+    const showImage = boolConfig(cfg, "show_image", false);
     const showMap = boolConfig(cfg, "show_map", true);
     const showButtons = boolConfig(cfg, "show_buttons", false);
 

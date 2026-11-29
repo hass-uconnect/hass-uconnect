@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 import hashlib
+import io
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -13,6 +14,7 @@ from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNKNO
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from PIL import Image
 from py_uconnect import APIError, ChargingLevel, CommandTimeoutError
 from py_uconnect.command import (
     COMMAND_CHARGE,
@@ -35,7 +37,7 @@ from custom_components.uconnect.frontend_cards import (
     async_setup_frontend_cards,
     async_unload_frontend_cards_if_last_entry,
 )
-from custom_components.uconnect.image import BROWSER_HEADERS
+from custom_components.uconnect.image import BROWSER_HEADERS, square_marker
 
 from .conftest import EV_VIN, ICE_VIN, IMAGE_URL, FakeClient
 
@@ -268,6 +270,22 @@ async def test_charging_level_select(
     fake_client.set_charging_level_verify.assert_awaited_once_with(
         EV_VIN, ChargingLevel.LEVEL_TWO
     )
+
+
+def test_square_marker_keeps_the_whole_car() -> None:
+    # A wide car on a transparent picture with room around it
+    img = Image.new("RGBA", (600, 340), (0, 0, 0, 0))
+    img.paste((200, 150, 150, 255), (50, 100, 550, 300))
+    out = io.BytesIO()
+    img.save(out, "PNG")
+
+    with Image.open(io.BytesIO(square_marker(out.getvalue()))) as marker:
+        assert marker.size == (256, 256)
+        # the car spans the width, stands on the bottom edge
+        left, top, right, bottom = marker.getchannel("A").getbbox()
+        assert (left, right, bottom) == (0, 256, 256)
+        # 500 x 200 scaled to 256 wide: about 102 high (resampling blurs the edge)
+        assert 150 <= top <= 156
 
 
 async def test_images(
