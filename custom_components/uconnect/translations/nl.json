@@ -1,0 +1,664 @@
+{
+    "title": "Uconnect",
+    "config": {
+        "step": {
+            "user": {
+                "title": "API-authenticatie",
+                "description": "Stel je voertuig met Uconnect in om het te koppelen met Home Assistant.",
+                "data": {
+                    "username": "Gebruikersnaam",
+                    "password": "Wachtwoord",
+                    "brand_region": "Merk + regio",
+                    "pin": "Pincode",
+                    "disable_tls_verification": "Controle van het TLS-certificaat uitschakelen"
+                }
+            },
+            "reauth_confirm": {
+                "title": "Opnieuw authenticeren bij de API",
+                "description": "Inloggen op het {brand}-account {username} is mislukt. Voer het wachtwoord in om opnieuw te authenticeren. Wil je een ander account of merk gebruiken, verwijder dan dit item en voeg een nieuw toe.",
+                "data": {
+                    "password": "Wachtwoord"
+                }
+            },
+            "ssdp_remote": {
+                "title": "Bediening op afstand",
+                "description": "Ingelogd. Bediening op afstand (portieren, klimaatregeling, claxon…) vereist een eenmalige instelling: er wordt een sms met een code naar het telefoonnummer van het account gestuurd, daarna voer je de code en de pincode van de app van het merk in. Dit kan ook later in de opties van de integratie.",
+                "menu_options": {
+                    "ssdp_send_sms": "Bediening op afstand nu instellen (stuurt een sms)",
+                    "ssdp_finish": "Afronden zonder bediening op afstand"
+                }
+            },
+            "ssdp_send_sms": {
+                "title": "Bediening op afstand",
+                "description": "De sms kon niet worden verzonden. Verstuur opnieuw om het nog eens te proberen."
+            },
+            "ssdp_enroll": {
+                "title": "Bediening op afstand",
+                "description": "Voer de code in uit de sms die naar het telefoonnummer van het account is gestuurd, en de pincode van de app van het merk.",
+                "data": {
+                    "sms_code": "Sms-code",
+                    "pin": "Pincode"
+                }
+            }
+        },
+        "abort": {
+            "already_configured": "Apparaat is al geconfigureerd",
+            "reauth_successful": "Opnieuw authenticeren is gelukt"
+        },
+        "error": {
+            "invalid_auth": "Inloggen bij de Uconnect-servers is mislukt. Controleer of je voertuig geen SiriusXM Guardian gebruikt en of je inloggegevens kloppen.",
+            "cannot_connect": "Kan geen verbinding maken met de Uconnect-servers. Probeer het later opnieuw.",
+            "unknown": "Onverwachte fout",
+            "invalid_code": "De sms-code of de pincode is geweigerd."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "API-configuratie",
+                "data": {
+                    "scan_interval": "Ophaalinterval (min)",
+                    "pin": "Pincode",
+                    "charging_refresh_interval": "Volledige vernieuwing tijdens het laden (min, 0 schakelt uit, minimaal 15)",
+                    "add_command_entities": "Bedieningsentiteiten toevoegen (knop/slot/schakelaar)"
+                }
+            },
+            "ssdp_menu": {
+                "title": "Opties",
+                "menu_options": {
+                    "ssdp_settings": "Instellingen",
+                    "ssdp_send_sms": "Bediening op afstand instellen (stuurt een sms)"
+                }
+            },
+            "ssdp_settings": {
+                "title": "Instellingen",
+                "data": {
+                    "scan_interval": "Ophaalinterval (min)",
+                    "pin": "Pincode",
+                    "add_command_entities": "Bedieningsentiteiten toevoegen (knop/slot/schakelaar)"
+                }
+            },
+            "ssdp_send_sms": {
+                "title": "Bediening op afstand",
+                "description": "De sms kon niet worden verzonden. Verstuur opnieuw om het nog eens te proberen."
+            },
+            "ssdp_enroll": {
+                "title": "Bediening op afstand",
+                "description": "Voer de code in uit de sms die naar het telefoonnummer van het account is gestuurd, en de pincode van de app van het merk.",
+                "data": {
+                    "sms_code": "Sms-code",
+                    "pin": "Pincode"
+                }
+            }
+        },
+        "error": {
+            "invalid_code": "De sms-code of de pincode is geweigerd.",
+            "cannot_connect": "Kan geen verbinding maken met de Uconnect-servers. Probeer het later opnieuw.",
+            "unknown": "Onverwachte fout"
+        },
+        "abort": {
+            "not_loaded": "Het item moet geladen zijn om bediening op afstand in te stellen."
+        }
+    },
+    "entity": {
+        "binary_sensor": {
+            "ignition_on": {
+                "name": "Contact"
+            },
+            "ev_running": {
+                "name": "Elektromotor actief"
+            },
+            "door_driver_locked": {
+                "name": "Bestuurdersportier"
+            },
+            "door_passenger_locked": {
+                "name": "Passagiersportier"
+            },
+            "door_rear_left_locked": {
+                "name": "Portier linksachter"
+            },
+            "door_rear_right_locked": {
+                "name": "Portier rechtsachter"
+            },
+            "trunk_locked": {
+                "name": "Kofferbak"
+            },
+            "window_driver_closed": {
+                "name": "Raam bestuurder"
+            },
+            "window_passenger_closed": {
+                "name": "Raam passagier"
+            },
+            "window_rear_left_closed": {
+                "name": "Raam linksachter"
+            },
+            "window_rear_right_closed": {
+                "name": "Raam rechtsachter"
+            },
+            "sunroof_closed": {
+                "name": "Schuifdak"
+            },
+            "liftgate_locked": {
+                "name": "Achterklep"
+            },
+            "hvac_on": {
+                "name": "Klimaatregeling actief"
+            },
+            "plugged_in": {
+                "name": "Laadkabel"
+            },
+            "charging": {
+                "name": "Laden"
+            },
+            "wheel_front_left_pressure_warning": {
+                "name": "Bandenspanningswaarschuwing linksvoor"
+            },
+            "wheel_front_right_pressure_warning": {
+                "name": "Bandenspanningswaarschuwing rechtsvoor"
+            },
+            "wheel_rear_right_pressure_warning": {
+                "name": "Bandenspanningswaarschuwing rechtsachter"
+            },
+            "wheel_rear_left_pressure_warning": {
+                "name": "Bandenspanningswaarschuwing linksachter"
+            },
+            "fuel_low": {
+                "name": "Brandstof laag"
+            },
+            "ev_head_seat": {
+                "name": "Stoelverwarming"
+            },
+            "ev_cabin_cond": {
+                "name": "Klimaatregeling interieur"
+            },
+            "svla": {
+                "name": "Diefstalmelding"
+            },
+            "doors_locked": {
+                "name": "Portieren"
+            },
+            "moving": {
+                "name": "In beweging"
+            },
+            "door_driver_open": {
+                "name": "Bestuurdersportier open"
+            },
+            "door_passenger_open": {
+                "name": "Passagiersportier open"
+            },
+            "door_rear_left_open": {
+                "name": "Portier linksachter open"
+            },
+            "door_rear_right_open": {
+                "name": "Portier rechtsachter open"
+            },
+            "trunk_open": {
+                "name": "Kofferbak open"
+            },
+            "hood_open": {
+                "name": "Motorkap open"
+            },
+            "rear_window_open": {
+                "name": "Achterruit open"
+            },
+            "roof_window_open": {
+                "name": "Dakraam open"
+            }
+        },
+        "button": {
+            "button_location": {
+                "name": "Locatie vernieuwen"
+            },
+            "button_deep_refresh": {
+                "name": "Volledige vernieuwing"
+            },
+            "button_charge": {
+                "name": "Nu laden"
+            },
+            "button_lights": {
+                "name": "Lichten"
+            },
+            "button_lights_horn": {
+                "name": "Lichten & claxon"
+            },
+            "update": {
+                "name": "Gegevens bijwerken"
+            },
+            "reset_battery_learning": {
+                "name": "Batterijkalibratie resetten"
+            },
+            "button_horn": {
+                "name": "Claxon"
+            }
+        },
+        "device_tracker": {
+            "location": {
+                "name": "Locatie"
+            }
+        },
+        "image": {
+            "image": {
+                "name": "Afbeelding"
+            },
+            "marker": {
+                "name": "Kaartmarkering"
+            }
+        },
+        "lock": {
+            "lock_doors": {
+                "name": "Portiervergrendeling"
+            }
+        },
+        "select": {
+            "charging_level_preference": {
+                "name": "Voorkeur laadniveau"
+            }
+        },
+        "sensor": {
+            "odometer": {
+                "name": "Kilometerstand"
+            },
+            "distance_to_empty": {
+                "name": "Actieradius"
+            },
+            "range_gas": {
+                "name": "Actieradius (brandstof)"
+            },
+            "range_total": {
+                "name": "Actieradius (totaal)"
+            },
+            "state_of_charge": {
+                "name": "Laadniveau hoogspanningsaccu"
+            },
+            "charging_level": {
+                "name": "Type lader"
+            },
+            "battery_voltage": {
+                "name": "12V-accu"
+            },
+            "time_to_fully_charge_l2": {
+                "name": "Laadtijd L2"
+            },
+            "time_to_fully_charge_l3": {
+                "name": "Laadtijd L3"
+            },
+            "distance_to_service": {
+                "name": "Afstand tot onderhoud"
+            },
+            "days_to_service": {
+                "name": "Dagen tot onderhoud"
+            },
+            "wheel_front_left_pressure": {
+                "name": "Bandenspanning linksvoor"
+            },
+            "wheel_front_right_pressure": {
+                "name": "Bandenspanning rechtsvoor"
+            },
+            "wheel_rear_left_pressure": {
+                "name": "Bandenspanning linksachter"
+            },
+            "wheel_rear_right_pressure": {
+                "name": "Bandenspanning rechtsachter"
+            },
+            "oil_level": {
+                "name": "Levensduur olie"
+            },
+            "fuel_amount": {
+                "name": "Resterende brandstof"
+            },
+            "timestamp_info": {
+                "name": "Laatste update van info"
+            },
+            "timestamp_status": {
+                "name": "Laatste update van status"
+            },
+            "last_location_update": {
+                "name": "Laatste update van locatie"
+            },
+            "fuel_type": {
+                "name": "Brandstoftype"
+            },
+            "battery_state_of_charge": {
+                "name": "Laadtoestand accu"
+            },
+            "time_to_fully_charge_l1": {
+                "name": "Laadtijd L1"
+            },
+            "hvac_temperature": {
+                "name": "Temperatuur klimaatregeling"
+            },
+            "privacy_mode": {
+                "name": "Privacymodus"
+            },
+            "vhr": {
+                "name": "Gezondheidsrapport"
+            },
+            "maintenance": {
+                "name": "Onderhoudsgeschiedenis"
+            },
+            "charge_schedule": {
+                "name": "Laadschema"
+            },
+            "extrapolated_soc": {
+                "name": "Geëxtrapoleerd laadniveau"
+            },
+            "charging_rate": {
+                "name": "Laadsnelheid"
+            },
+            "battery_12v_level": {
+                "name": "Niveau 12V-accu"
+            },
+            "battery_health": {
+                "name": "Gezondheid hoogspanningsaccu"
+            },
+            "battery_temperature": {
+                "name": "Temperatuur hoogspanningsaccu"
+            },
+            "charging_status": {
+                "name": "Laadstatus"
+            }
+        },
+        "switch": {
+            "switch_engine": {
+                "name": "Motor"
+            },
+            "switch_precondition": {
+                "name": "Voorconditionering"
+            },
+            "switch_hvac": {
+                "name": "Klimaatregeling"
+            },
+            "switch_comfort": {
+                "name": "Comfort"
+            },
+            "switch_charging": {
+                "name": "Laden"
+            },
+            "switch_trunk": {
+                "name": "Kofferbak vergrendelen"
+            }
+        }
+    },
+    "services": {
+        "update": {
+            "name": "Bijwerken",
+            "description": "Voertuiggegevens uit de cloud vernieuwen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "engine_on": {
+            "name": "Motor – Starten",
+            "description": "De motor starten",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "engine_off": {
+            "name": "Motor – Uitzetten",
+            "description": "De motor uitzetten",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "comfort_on": {
+            "name": "Comfort – Inschakelen",
+            "description": "De comfortmodus inschakelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "comfort_off": {
+            "name": "Comfort – Uitschakelen",
+            "description": "De comfortmodus uitschakelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "hvac_on": {
+            "name": "Klimaatregeling – Inschakelen",
+            "description": "De klimaatregeling inschakelen, optioneel met een doeltemperatuur",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                },
+                "temperature": {
+                    "name": "Temperatuur",
+                    "description": "Gewenste temperatuur in het interieur, in de eenheid die in Home Assistant is ingesteld. Alleen voor voertuigen die dit ondersteunen"
+                }
+            }
+        },
+        "hvac_off": {
+            "name": "Klimaatregeling – Uitschakelen",
+            "description": "De klimaatregeling uitschakelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "precond_on": {
+            "name": "Voorconditionering – Inschakelen",
+            "description": "De voorconditionering van het voertuig inschakelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "precond_off": {
+            "name": "Voorconditionering – Uitschakelen",
+            "description": "De voorconditionering van het voertuig uitschakelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "lights": {
+            "name": "Lichten",
+            "description": "De lichten laten knipperen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "horn": {
+            "name": "Claxon",
+            "description": "De claxon laten klinken (voertuigen van de 2.0-apps)",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "lights_horn": {
+            "name": "Lichten en claxon",
+            "description": "De lichten laten knipperen & de claxon laten klinken",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "doors_lock": {
+            "name": "Portieren vergrendelen",
+            "description": "De portieren vergrendelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "doors_unlock": {
+            "name": "Portieren ontgrendelen",
+            "description": "De portieren ontgrendelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "trunk_lock": {
+            "name": "Kofferbak vergrendelen",
+            "description": "De kofferbak vergrendelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "trunk_unlock": {
+            "name": "Kofferbak ontgrendelen",
+            "description": "De kofferbak ontgrendelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "liftgate_lock": {
+            "name": "Achterklep vergrendelen",
+            "description": "De achterklep vergrendelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "liftgate_unlock": {
+            "name": "Achterklep ontgrendelen",
+            "description": "De achterklep ontgrendelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "cabin_ventilation": {
+            "name": "Ventilatie interieur",
+            "description": "De ventilatie van het interieur inschakelen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "charge_now": {
+            "name": "Nu laden",
+            "description": "Het laden van het voertuig starten",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "charge_now_v4": {
+            "name": "Nu laden (V4)",
+            "description": "Het laden van het voertuig starten via de V4-API",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "deep_refresh": {
+            "name": "Volledige vernieuwing",
+            "description": "Bijwerken van laadniveau & andere voertuigparameters forceren",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "deep_refresh_v2": {
+            "name": "Volledige vernieuwing (V2)",
+            "description": "Bijwerken van laadniveau & andere voertuigparameters forceren via de V2-API",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "refresh_location": {
+            "name": "Locatie vernieuwen",
+            "description": "De locatie van het voertuig bijwerken",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                }
+            }
+        },
+        "set_charge_schedule": {
+            "name": "Laadschema instellen",
+            "description": "Het laadschema van de EV instellen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                },
+                "schedule": {
+                    "name": "Schema",
+                    "description": "De schema's: een lijst, of een object dat ze bevat zoals het attribuut schedules van de sensor Laadschema"
+                }
+            }
+        },
+        "send_destination": {
+            "name": "Bestemming verzenden",
+            "description": "Een bestemming naar het navigatiesysteem van het voertuig sturen",
+            "fields": {
+                "device_id": {
+                    "name": "Voertuig",
+                    "description": "Doelvoertuig"
+                },
+                "latitude": {
+                    "name": "Breedtegraad",
+                    "description": "Breedtegraad van de bestemming"
+                },
+                "longitude": {
+                    "name": "Lengtegraad",
+                    "description": "Lengtegraad van de bestemming"
+                },
+                "name": {
+                    "name": "Naam",
+                    "description": "Naam van de bestemming zoals getoond in het voertuig"
+                }
+            }
+        }
+    }
+}
