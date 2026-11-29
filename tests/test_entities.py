@@ -13,7 +13,7 @@ from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNKNO
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from py_uconnect import ChargingLevel
+from py_uconnect import APIError, ChargingLevel, CommandTimeoutError
 from py_uconnect.command import (
     COMMAND_CHARGE,
     COMMAND_DOORS_UNLOCK,
@@ -201,6 +201,40 @@ async def test_lock_failure(
             {ATTR_ENTITY_ID: entity_id(hass, "lock", EV_VIN, "lock_doors")},
             blocking=True,
         )
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        True,
+        False,
+        APIError("refused"),
+        CommandTimeoutError("no result"),
+    ],
+)
+async def test_command_refreshes_whatever_the_answer(
+    hass: HomeAssistant,
+    setup_integration: MockConfigEntry,
+    fake_client: FakeClient,
+    result: bool | Exception,
+) -> None:
+    if isinstance(result, Exception):
+        fake_client.command_verify.side_effect = result
+    else:
+        fake_client.command_verify.return_value = result
+    refreshes = fake_client.refresh.await_count
+
+    try:
+        await hass.services.async_call(
+            "lock",
+            "unlock",
+            {ATTR_ENTITY_ID: entity_id(hass, "lock", EV_VIN, "lock_doors")},
+            blocking=True,
+        )
+    except HomeAssistantError:
+        assert result is not True
+
+    assert fake_client.refresh.await_count == refreshes + 1
 
 
 async def test_button(
