@@ -203,6 +203,15 @@
             },
             "roof_window_open": {
                 "name": "Techo solar abierto"
+            },
+            "charging_schedule_enabled": {
+                "name": "Programación de carga activada"
+            },
+            "wiping_blades": {
+                "name": "Limpiaparabrisas"
+            },
+            "daylight": {
+                "name": "Luz diurna"
             }
         },
         "button": {
@@ -356,6 +365,48 @@
             },
             "charging_status": {
                 "name": "Estado de la carga"
+            },
+            "battery_health_resistance": {
+                "name": "Estado de salud de la batería de alta tensión (resistencia)"
+            },
+            "battery_residual_energy": {
+                "name": "Energía restante de la batería de alta tensión"
+            },
+            "charging_mode": {
+                "name": "Modo de carga"
+            },
+            "charging_speed": {
+                "name": "Velocidad de carga"
+            },
+            "charge_limit": {
+                "name": "Límite de carga"
+            },
+            "charging_settings_mode": {
+                "name": "Modo de carga configurado"
+            },
+            "charging_settings_speed": {
+                "name": "Velocidad de carga configurada"
+            },
+            "charging_schedule_start": {
+                "name": "Inicio de la programación de carga"
+            },
+            "preconditioning_programs": {
+                "name": "Programas de preacondicionamiento"
+            },
+            "speed": {
+                "name": "Velocidad"
+            },
+            "acceleration": {
+                "name": "Aceleración"
+            },
+            "powertrain_status": {
+                "name": "Estado del grupo motopropulsor"
+            },
+            "gps_acquisition_type": {
+                "name": "Tipo de adquisición GPS"
+            },
+            "gps_fix_status": {
+                "name": "Estado del fix GPS"
             }
         },
         "switch": {

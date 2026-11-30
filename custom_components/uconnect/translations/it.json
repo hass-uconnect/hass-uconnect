@@ -203,6 +203,15 @@
             },
             "roof_window_open": {
                 "name": "Tetto apribile aperto"
+            },
+            "charging_schedule_enabled": {
+                "name": "Programmazione ricarica attiva"
+            },
+            "wiping_blades": {
+                "name": "Tergicristalli"
+            },
+            "daylight": {
+                "name": "Luce diurna"
             }
         },
         "button": {
@@ -356,6 +365,48 @@
             },
             "charging_status": {
                 "name": "Stato della ricarica"
+            },
+            "battery_health_resistance": {
+                "name": "Stato di salute batteria alta tensione (resistenza)"
+            },
+            "battery_residual_energy": {
+                "name": "Energia residua batteria alta tensione"
+            },
+            "charging_mode": {
+                "name": "Modalità di ricarica"
+            },
+            "charging_speed": {
+                "name": "Velocità di ricarica"
+            },
+            "charge_limit": {
+                "name": "Limite di ricarica"
+            },
+            "charging_settings_mode": {
+                "name": "Modalità di ricarica impostata"
+            },
+            "charging_settings_speed": {
+                "name": "Velocità di ricarica impostata"
+            },
+            "charging_schedule_start": {
+                "name": "Inizio programmazione ricarica"
+            },
+            "preconditioning_programs": {
+                "name": "Programmi di precondizionamento"
+            },
+            "speed": {
+                "name": "Velocità"
+            },
+            "acceleration": {
+                "name": "Accelerazione"
+            },
+            "powertrain_status": {
+                "name": "Stato del gruppo propulsore"
+            },
+            "gps_acquisition_type": {
+                "name": "Tipo di acquisizione GPS"
+            },
+            "gps_fix_status": {
+                "name": "Stato del fix GPS"
             }
         },
         "switch": {

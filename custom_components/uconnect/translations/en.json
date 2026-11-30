@@ -203,6 +203,15 @@
             },
             "roof_window_open": {
                 "name": "Roof Window Open"
+            },
+            "charging_schedule_enabled": {
+                "name": "Charging Schedule Enabled"
+            },
+            "wiping_blades": {
+                "name": "Wipers"
+            },
+            "daylight": {
+                "name": "Daylight"
             }
         },
         "button": {
@@ -356,6 +365,48 @@
             },
             "charging_status": {
                 "name": "Charging Status"
+            },
+            "battery_health_resistance": {
+                "name": "HVBattery Health Resistance"
+            },
+            "battery_residual_energy": {
+                "name": "HVBattery Residual Energy"
+            },
+            "charging_mode": {
+                "name": "Charging Mode"
+            },
+            "charging_speed": {
+                "name": "Charging Speed"
+            },
+            "charge_limit": {
+                "name": "Charge Limit"
+            },
+            "charging_settings_mode": {
+                "name": "Charging Settings Mode"
+            },
+            "charging_settings_speed": {
+                "name": "Charging Settings Speed"
+            },
+            "charging_schedule_start": {
+                "name": "Charging Schedule Start"
+            },
+            "preconditioning_programs": {
+                "name": "Preconditioning Programs"
+            },
+            "speed": {
+                "name": "Speed"
+            },
+            "acceleration": {
+                "name": "Acceleration"
+            },
+            "powertrain_status": {
+                "name": "Powertrain Status"
+            },
+            "gps_acquisition_type": {
+                "name": "GPS Acquisition Type"
+            },
+            "gps_fix_status": {
+                "name": "GPS Fix Status"
             }
         },
         "switch": {

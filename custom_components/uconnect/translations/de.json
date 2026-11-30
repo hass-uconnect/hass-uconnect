@@ -203,6 +203,15 @@
             },
             "roof_window_open": {
                 "name": "Dachfenster offen"
+            },
+            "charging_schedule_enabled": {
+                "name": "Ladeplanung aktiv"
+            },
+            "wiping_blades": {
+                "name": "Scheibenwischer"
+            },
+            "daylight": {
+                "name": "Tageslicht"
             }
         },
         "button": {
@@ -356,6 +365,48 @@
             },
             "charging_status": {
                 "name": "Ladestatus"
+            },
+            "battery_health_resistance": {
+                "name": "Zustand Hochvoltbatterie (Widerstand)"
+            },
+            "battery_residual_energy": {
+                "name": "Restenergie Hochvoltbatterie"
+            },
+            "charging_mode": {
+                "name": "Lademodus"
+            },
+            "charging_speed": {
+                "name": "Ladegeschwindigkeit"
+            },
+            "charge_limit": {
+                "name": "Ladelimit"
+            },
+            "charging_settings_mode": {
+                "name": "Eingestellter Lademodus"
+            },
+            "charging_settings_speed": {
+                "name": "Eingestellte Ladegeschwindigkeit"
+            },
+            "charging_schedule_start": {
+                "name": "Beginn Ladeplanung"
+            },
+            "preconditioning_programs": {
+                "name": "Programme Vorklimatisierung"
+            },
+            "speed": {
+                "name": "Geschwindigkeit"
+            },
+            "acceleration": {
+                "name": "Beschleunigung"
+            },
+            "powertrain_status": {
+                "name": "Status Antriebsstrang"
+            },
+            "gps_acquisition_type": {
+                "name": "GPS-Erfassungsart"
+            },
+            "gps_fix_status": {
+                "name": "GPS-Fix-Status"
             }
         },
         "switch": {

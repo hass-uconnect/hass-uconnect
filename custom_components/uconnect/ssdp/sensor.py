@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+import re
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -14,9 +15,12 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import (
     PERCENTAGE,
+    EntityCategory,
     Platform,
     UnitOfElectricPotential,
+    UnitOfEnergy,
     UnitOfLength,
+    UnitOfSpeed,
     UnitOfTemperature,
     UnitOfTime,
 )
@@ -32,11 +36,21 @@ from .entity import SsdpEntity
 from .vehicle import has_battery
 
 
+def _raw(v: Vehicle, *keys: str) -> Any:
+    """A value of the telemetry as received"""
+
+    value: Any = v.raw_telemetry
+    for key in keys:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)
+    return value
+
+
 def _privacy(v: Vehicle) -> str | None:
     """The privacy state as reported, "None" when privacy mode is off"""
 
-    privacy = (v.raw_telemetry or {}).get("privacy")
-    state = privacy.get("state") if isinstance(privacy, dict) else None
+    state = _raw(v, "privacy", "state")
     return state if isinstance(state, str) else None
 
 
@@ -46,11 +60,62 @@ def _range_total(v: Vehicle) -> int | None:
     return v.range_electric + v.range_fuel
 
 
+_ISO_TIME = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?")
+
+
+def hhmm(value: str | None) -> str | None:
+    """A time of day given as an ISO 8601 duration from midnight (``PT22H30M``)
+    as ``22:30``, or as is if it is something else"""
+
+    if value is None:
+        return None
+
+    match = _ISO_TIME.fullmatch(value)
+    if not match or not any(match.groups()):
+        return value
+
+    h, m, s = (int(x or 0) for x in match.groups())
+    # Components can overflow, e.g. PT90M
+    total = h * 3600 + m * 60 + s
+    if total >= 24 * 3600:
+        return value
+
+    h, rest = divmod(total, 3600)
+    m, s = divmod(rest, 60)
+    return f"{h:02}:{m:02}" + (f":{s:02}" if s else "")
+
+
+def _has_programs(v: Vehicle) -> bool:
+    """Whether the telemetry lists the preconditioning programs (the library
+    gives an empty list both for none and when the list is missing)"""
+
+    programs = _raw(v, "vehicle", "preconditioning", "airConditioning", "programs")
+    return isinstance(programs, list)
+
+
+def _preconditioning_programs(v: Vehicle) -> int | None:
+    return len(v.preconditioning_programs) if _has_programs(v) else None
+
+
+def _gps(attribute: str, prop: str) -> Callable[[Vehicle], str | None]:
+    """A GPS property, also when the telemetry has no coordinates (the library
+    then gives no location)"""
+
+    def value(v: Vehicle) -> str | None:
+        if v.location is not None:
+            return getattr(v.location, attribute)
+        raw = _raw(v, "vehicle", "location", "properties", prop)
+        return raw if isinstance(raw, str) else None
+
+    return value
+
+
 @dataclass(frozen=True, kw_only=True)
 class SsdpSensorEntityDescription(SensorEntityDescription):
     """A sensor of an SSDP vehicle"""
 
     value: Callable[[Vehicle], Any]
+    attributes: Callable[[Vehicle], dict[str, Any] | None] | None = None
 
 
 # The keys of values that mean the same as for Uconnect vehicles are the same
@@ -154,6 +219,14 @@ SENSORS: tuple[SsdpSensorEntityDescription, ...] = (
         value=lambda v: v.battery_health,
     ),
     SsdpSensorEntityDescription(
+        key="battery_health_resistance",
+        icon="mdi:battery-heart-variant",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value=lambda v: v.battery_resistance,
+    ),
+    SsdpSensorEntityDescription(
         key="battery_temperature",
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
@@ -162,9 +235,101 @@ SENSORS: tuple[SsdpSensorEntityDescription, ...] = (
         value=lambda v: v.battery_temperature,
     ),
     SsdpSensorEntityDescription(
+        key="battery_residual_energy",
+        icon="mdi:battery-plus-outline",
+        native_unit_of_measurement=UnitOfEnergy.WATT_HOUR,
+        suggested_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY_STORAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value=lambda v: v.battery_residual_energy,
+    ),
+    SsdpSensorEntityDescription(
         key="charging_status",
         icon="mdi:ev-station",
         value=lambda v: v.charging_status,
+    ),
+    SsdpSensorEntityDescription(
+        key="charging_mode",
+        icon="mdi:ev-station",
+        value=lambda v: v.charging_mode,
+    ),
+    SsdpSensorEntityDescription(
+        key="charging_speed",
+        icon="mdi:speedometer",
+        # The range gained per hour: km/h, or mph with imperial units
+        device_class=SensorDeviceClass.SPEED,
+        native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value=lambda v: v.charging_speed,
+    ),
+    SsdpSensorEntityDescription(
+        key="charge_limit",
+        icon="mdi:battery-lock",
+        value=lambda v: v.charge_limit,
+    ),
+    SsdpSensorEntityDescription(
+        key="charging_settings_mode",
+        icon="mdi:ev-station",
+        value=lambda v: v.charging_settings_mode,
+    ),
+    SsdpSensorEntityDescription(
+        key="charging_settings_speed",
+        icon="mdi:speedometer",
+        device_class=SensorDeviceClass.SPEED,
+        native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value=lambda v: v.charging_settings_speed,
+    ),
+    SsdpSensorEntityDescription(
+        key="charging_schedule_start",
+        icon="mdi:clock-start",
+        value=lambda v: hhmm(v.charging_schedule_start),
+    ),
+    SsdpSensorEntityDescription(
+        key="preconditioning_programs",
+        icon="mdi:calendar-clock",
+        state_class=SensorStateClass.MEASUREMENT,
+        value=_preconditioning_programs,
+        # Not "no programs" when they are not reported
+        attributes=lambda v: (
+            {"programs": v.preconditioning_programs} if _has_programs(v) else None
+        ),
+    ),
+    SsdpSensorEntityDescription(
+        key="speed",
+        device_class=SensorDeviceClass.SPEED,
+        native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value=lambda v: v.speed,
+    ),
+    SsdpSensorEntityDescription(
+        key="acceleration",
+        icon="mdi:car-speed-limiter",
+        native_unit_of_measurement="m/s²",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value=lambda v: v.acceleration,
+    ),
+    SsdpSensorEntityDescription(
+        key="powertrain_status",
+        icon="mdi:engine",
+        value=lambda v: v.powertrain_status,
+    ),
+    SsdpSensorEntityDescription(
+        key="gps_acquisition_type",
+        icon="mdi:crosshairs-gps",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value=_gps("acquisition_type", "type"),
+    ),
+    SsdpSensorEntityDescription(
+        key="gps_fix_status",
+        icon="mdi:crosshairs-gps",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value=_gps("fix_status", "fixStatus"),
     ),
     SsdpSensorEntityDescription(
         key="fuel_type",
@@ -220,3 +385,8 @@ class SsdpSensor(SsdpEntity, SensorEntity):
     @property
     def native_value(self) -> Any:
         return self.entity_description.value(self.vehicle)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        attributes = self.entity_description.attributes
+        return attributes(self.vehicle) if attributes else None
