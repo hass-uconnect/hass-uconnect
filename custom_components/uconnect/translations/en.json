@@ -248,6 +248,9 @@
         "image": {
             "image": {
                 "name": "Image"
+            },
+            "marker": {
+                "name": "Map marker"
             }
         },
         "lock": {

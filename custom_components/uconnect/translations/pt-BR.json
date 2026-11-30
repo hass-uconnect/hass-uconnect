@@ -1,0 +1,664 @@
+{
+    "title": "Uconnect",
+    "config": {
+        "step": {
+            "user": {
+                "title": "Autenticação na API",
+                "description": "Configure seu veículo compatível com Uconnect para integrá-lo ao Home Assistant.",
+                "data": {
+                    "username": "Nome de usuário",
+                    "password": "Senha",
+                    "brand_region": "Marca + Região",
+                    "pin": "PIN",
+                    "disable_tls_verification": "Desativar a verificação do certificado TLS"
+                }
+            },
+            "reauth_confirm": {
+                "title": "Reautenticação na API",
+                "description": "O login na conta {brand} {username} falhou. Digite a senha para se autenticar novamente. Para usar outra conta ou marca, remova esta entrada e adicione uma nova.",
+                "data": {
+                    "password": "Senha"
+                }
+            },
+            "ssdp_remote": {
+                "title": "Comandos remotos",
+                "description": "Login feito. Os comandos remotos (portas, ar-condicionado, buzina…) precisam de uma configuração única: um SMS com um código é enviado para o número de celular da conta e, em seguida, você digita o código e o PIN do aplicativo da marca. Isso também pode ser feito depois nas opções da integração.",
+                "menu_options": {
+                    "ssdp_send_sms": "Configurar os comandos remotos agora (envia um SMS)",
+                    "ssdp_finish": "Concluir sem comandos remotos"
+                }
+            },
+            "ssdp_send_sms": {
+                "title": "Comandos remotos",
+                "description": "Não foi possível enviar o SMS. Envie para tentar novamente."
+            },
+            "ssdp_enroll": {
+                "title": "Comandos remotos",
+                "description": "Digite o código do SMS enviado para o número de celular da conta e o PIN do aplicativo da marca.",
+                "data": {
+                    "sms_code": "Código do SMS",
+                    "pin": "PIN"
+                }
+            }
+        },
+        "abort": {
+            "already_configured": "O dispositivo já está configurado",
+            "reauth_successful": "A reautenticação foi realizada com sucesso"
+        },
+        "error": {
+            "invalid_auth": "O login nos servidores Uconnect falhou. Confira se seu veículo não usa o SiriusXM Guardian e se suas credenciais estão corretas.",
+            "cannot_connect": "Não foi possível conectar aos servidores Uconnect. Tente novamente mais tarde.",
+            "unknown": "Erro inesperado",
+            "invalid_code": "O código do SMS ou o PIN foi recusado."
+        }
+    },
+    "options": {
+        "step": {
+            "init": {
+                "title": "Configuração da API",
+                "data": {
+                    "scan_interval": "Intervalo de atualização (min)",
+                    "pin": "PIN",
+                    "charging_refresh_interval": "Atualização completa durante a recarga (min, 0 desativa, mínimo 15)",
+                    "add_command_entities": "Adicionar entidades de comando (Botão/Fechadura/Interruptor)"
+                }
+            },
+            "ssdp_menu": {
+                "title": "Opções",
+                "menu_options": {
+                    "ssdp_settings": "Configurações",
+                    "ssdp_send_sms": "Configurar os comandos remotos (envia um SMS)"
+                }
+            },
+            "ssdp_settings": {
+                "title": "Configurações",
+                "data": {
+                    "scan_interval": "Intervalo de atualização (min)",
+                    "pin": "PIN",
+                    "add_command_entities": "Adicionar entidades de comando (Botão/Fechadura/Interruptor)"
+                }
+            },
+            "ssdp_send_sms": {
+                "title": "Comandos remotos",
+                "description": "Não foi possível enviar o SMS. Envie para tentar novamente."
+            },
+            "ssdp_enroll": {
+                "title": "Comandos remotos",
+                "description": "Digite o código do SMS enviado para o número de celular da conta e o PIN do aplicativo da marca.",
+                "data": {
+                    "sms_code": "Código do SMS",
+                    "pin": "PIN"
+                }
+            }
+        },
+        "error": {
+            "invalid_code": "O código do SMS ou o PIN foi recusado.",
+            "cannot_connect": "Não foi possível conectar aos servidores Uconnect. Tente novamente mais tarde.",
+            "unknown": "Erro inesperado"
+        },
+        "abort": {
+            "not_loaded": "A entrada precisa estar carregada para configurar os comandos remotos."
+        }
+    },
+    "entity": {
+        "binary_sensor": {
+            "ignition_on": {
+                "name": "Ignição"
+            },
+            "ev_running": {
+                "name": "Motor elétrico ligado"
+            },
+            "door_driver_locked": {
+                "name": "Porta do motorista"
+            },
+            "door_passenger_locked": {
+                "name": "Porta do passageiro"
+            },
+            "door_rear_left_locked": {
+                "name": "Porta traseira esquerda"
+            },
+            "door_rear_right_locked": {
+                "name": "Porta traseira direita"
+            },
+            "trunk_locked": {
+                "name": "Porta-malas"
+            },
+            "window_driver_closed": {
+                "name": "Vidro do motorista"
+            },
+            "window_passenger_closed": {
+                "name": "Vidro do passageiro"
+            },
+            "window_rear_left_closed": {
+                "name": "Vidro traseiro esquerdo"
+            },
+            "window_rear_right_closed": {
+                "name": "Vidro traseiro direito"
+            },
+            "sunroof_closed": {
+                "name": "Teto solar"
+            },
+            "liftgate_locked": {
+                "name": "Tampa traseira"
+            },
+            "hvac_on": {
+                "name": "Ar-condicionado ligado"
+            },
+            "plugged_in": {
+                "name": "Cabo de recarga"
+            },
+            "charging": {
+                "name": "Carregando"
+            },
+            "wheel_front_left_pressure_warning": {
+                "name": "Alerta de pressão do pneu dianteiro esquerdo"
+            },
+            "wheel_front_right_pressure_warning": {
+                "name": "Alerta de pressão do pneu dianteiro direito"
+            },
+            "wheel_rear_right_pressure_warning": {
+                "name": "Alerta de pressão do pneu traseiro direito"
+            },
+            "wheel_rear_left_pressure_warning": {
+                "name": "Alerta de pressão do pneu traseiro esquerdo"
+            },
+            "fuel_low": {
+                "name": "Combustível baixo"
+            },
+            "ev_head_seat": {
+                "name": "Banco aquecido"
+            },
+            "ev_cabin_cond": {
+                "name": "Climatização da cabine"
+            },
+            "svla": {
+                "name": "Status de veículo roubado"
+            },
+            "doors_locked": {
+                "name": "Portas"
+            },
+            "moving": {
+                "name": "Em movimento"
+            },
+            "door_driver_open": {
+                "name": "Porta do motorista aberta"
+            },
+            "door_passenger_open": {
+                "name": "Porta do passageiro aberta"
+            },
+            "door_rear_left_open": {
+                "name": "Porta traseira esquerda aberta"
+            },
+            "door_rear_right_open": {
+                "name": "Porta traseira direita aberta"
+            },
+            "trunk_open": {
+                "name": "Porta-malas aberto"
+            },
+            "hood_open": {
+                "name": "Capô aberto"
+            },
+            "rear_window_open": {
+                "name": "Vidro traseiro aberto"
+            },
+            "roof_window_open": {
+                "name": "Teto solar aberto"
+            }
+        },
+        "button": {
+            "button_location": {
+                "name": "Atualizar localização"
+            },
+            "button_deep_refresh": {
+                "name": "Atualização completa"
+            },
+            "button_charge": {
+                "name": "Carregar agora"
+            },
+            "button_lights": {
+                "name": "Faróis"
+            },
+            "button_lights_horn": {
+                "name": "Faróis e buzina"
+            },
+            "update": {
+                "name": "Atualizar dados"
+            },
+            "reset_battery_learning": {
+                "name": "Redefinir o aprendizado da bateria"
+            },
+            "button_horn": {
+                "name": "Buzina"
+            }
+        },
+        "device_tracker": {
+            "location": {
+                "name": "Localização"
+            }
+        },
+        "image": {
+            "image": {
+                "name": "Imagem"
+            },
+            "marker": {
+                "name": "Marcador do mapa"
+            }
+        },
+        "lock": {
+            "lock_doors": {
+                "name": "Trava das portas"
+            }
+        },
+        "select": {
+            "charging_level_preference": {
+                "name": "Nível de carga preferido"
+            }
+        },
+        "sensor": {
+            "odometer": {
+                "name": "Hodômetro"
+            },
+            "distance_to_empty": {
+                "name": "Autonomia"
+            },
+            "range_gas": {
+                "name": "Autonomia (combustível)"
+            },
+            "range_total": {
+                "name": "Autonomia (total)"
+            },
+            "state_of_charge": {
+                "name": "Carga da bateria de alta tensão"
+            },
+            "charging_level": {
+                "name": "Tipo de carregador"
+            },
+            "battery_voltage": {
+                "name": "Bateria 12 V"
+            },
+            "time_to_fully_charge_l2": {
+                "name": "Tempo de recarga L2"
+            },
+            "time_to_fully_charge_l3": {
+                "name": "Tempo de recarga L3"
+            },
+            "distance_to_service": {
+                "name": "Distância até a revisão"
+            },
+            "days_to_service": {
+                "name": "Dias até a revisão"
+            },
+            "wheel_front_left_pressure": {
+                "name": "Pressão do pneu dianteiro esquerdo"
+            },
+            "wheel_front_right_pressure": {
+                "name": "Pressão do pneu dianteiro direito"
+            },
+            "wheel_rear_left_pressure": {
+                "name": "Pressão do pneu traseiro esquerdo"
+            },
+            "wheel_rear_right_pressure": {
+                "name": "Pressão do pneu traseiro direito"
+            },
+            "oil_level": {
+                "name": "Vida útil do óleo"
+            },
+            "fuel_amount": {
+                "name": "Combustível restante"
+            },
+            "timestamp_info": {
+                "name": "Última atualização das informações"
+            },
+            "timestamp_status": {
+                "name": "Última atualização do status"
+            },
+            "last_location_update": {
+                "name": "Última atualização da localização"
+            },
+            "fuel_type": {
+                "name": "Tipo de combustível"
+            },
+            "battery_state_of_charge": {
+                "name": "Estado de carga da bateria"
+            },
+            "time_to_fully_charge_l1": {
+                "name": "Tempo de recarga L1"
+            },
+            "hvac_temperature": {
+                "name": "Temperatura do ar-condicionado"
+            },
+            "privacy_mode": {
+                "name": "Modo de privacidade"
+            },
+            "vhr": {
+                "name": "Relatório de saúde do veículo"
+            },
+            "maintenance": {
+                "name": "Histórico de manutenção"
+            },
+            "charge_schedule": {
+                "name": "Agendamento de recarga"
+            },
+            "extrapolated_soc": {
+                "name": "Bateria estimada"
+            },
+            "charging_rate": {
+                "name": "Velocidade de recarga"
+            },
+            "battery_12v_level": {
+                "name": "Nível da bateria 12 V"
+            },
+            "battery_health": {
+                "name": "Saúde da bateria de alta tensão"
+            },
+            "battery_temperature": {
+                "name": "Temperatura da bateria de alta tensão"
+            },
+            "charging_status": {
+                "name": "Status da recarga"
+            }
+        },
+        "switch": {
+            "switch_engine": {
+                "name": "Motor"
+            },
+            "switch_precondition": {
+                "name": "Pré-climatização"
+            },
+            "switch_hvac": {
+                "name": "Ar-condicionado"
+            },
+            "switch_comfort": {
+                "name": "Conforto"
+            },
+            "switch_charging": {
+                "name": "Recarga"
+            },
+            "switch_trunk": {
+                "name": "Travar porta-malas"
+            }
+        }
+    },
+    "services": {
+        "update": {
+            "name": "Atualizar",
+            "description": "Atualizar os dados do veículo pela nuvem",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "engine_on": {
+            "name": "Motor - Ligar",
+            "description": "Ligar o motor",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "engine_off": {
+            "name": "Motor - Desligar",
+            "description": "Desligar o motor",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "comfort_on": {
+            "name": "Conforto - Ligar",
+            "description": "Ligar o modo conforto",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "comfort_off": {
+            "name": "Conforto - Desligar",
+            "description": "Desligar o modo conforto",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "hvac_on": {
+            "name": "Ar-condicionado - Ligar",
+            "description": "Ligar o ar-condicionado, opcionalmente com uma temperatura desejada",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                },
+                "temperature": {
+                    "name": "Temperatura",
+                    "description": "Temperatura desejada na cabine, na unidade configurada no Home Assistant. Somente para veículos compatíveis"
+                }
+            }
+        },
+        "hvac_off": {
+            "name": "Ar-condicionado - Desligar",
+            "description": "Desligar o ar-condicionado",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "precond_on": {
+            "name": "Pré-climatização - Ligar",
+            "description": "Ligar a pré-climatização do carro",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "precond_off": {
+            "name": "Pré-climatização - Desligar",
+            "description": "Desligar a pré-climatização do carro",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "lights": {
+            "name": "Faróis",
+            "description": "Piscar os faróis",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "horn": {
+            "name": "Buzina",
+            "description": "Tocar a buzina (veículos dos aplicativos 2.0)",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "lights_horn": {
+            "name": "Faróis e buzina",
+            "description": "Piscar os faróis e tocar a buzina",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "doors_lock": {
+            "name": "Travar portas",
+            "description": "Travar as portas",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "doors_unlock": {
+            "name": "Destravar portas",
+            "description": "Destravar as portas",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "trunk_lock": {
+            "name": "Travar porta-malas",
+            "description": "Travar o porta-malas",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "trunk_unlock": {
+            "name": "Destravar porta-malas",
+            "description": "Destravar o porta-malas",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "liftgate_lock": {
+            "name": "Travar tampa traseira",
+            "description": "Travar a tampa traseira",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "liftgate_unlock": {
+            "name": "Destravar tampa traseira",
+            "description": "Destravar a tampa traseira",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "cabin_ventilation": {
+            "name": "Ventilação da cabine",
+            "description": "Ativar a ventilação da cabine",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "charge_now": {
+            "name": "Carregar agora",
+            "description": "Iniciar a recarga do veículo",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "charge_now_v4": {
+            "name": "Carregar agora (V4)",
+            "description": "Iniciar a recarga do veículo com a API V4",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "deep_refresh": {
+            "name": "Atualização completa",
+            "description": "Forçar a atualização da carga e de outros parâmetros do veículo",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "deep_refresh_v2": {
+            "name": "Atualização completa (V2)",
+            "description": "Forçar a atualização da carga e de outros parâmetros do veículo com a API V2",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "refresh_location": {
+            "name": "Atualizar localização",
+            "description": "Atualizar a localização do veículo",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                }
+            }
+        },
+        "set_charge_schedule": {
+            "name": "Definir agendamento de recarga",
+            "description": "Definir o agendamento de recarga do veículo elétrico",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                },
+                "schedule": {
+                    "name": "Agendamento",
+                    "description": "Os agendamentos: uma lista ou um objeto que os contenha, como o atributo schedules do sensor Agendamento de recarga"
+                }
+            }
+        },
+        "send_destination": {
+            "name": "Enviar destino",
+            "description": "Enviar um destino para o sistema de navegação do veículo",
+            "fields": {
+                "device_id": {
+                    "name": "Veículo",
+                    "description": "Veículo alvo"
+                },
+                "latitude": {
+                    "name": "Latitude",
+                    "description": "Latitude do destino"
+                },
+                "longitude": {
+                    "name": "Longitude",
+                    "description": "Longitude do destino"
+                },
+                "name": {
+                    "name": "Nome",
+                    "description": "Nome do destino exibido no veículo"
+                }
+            }
+        }
+    }
+}
