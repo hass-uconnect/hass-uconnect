@@ -1705,6 +1705,56 @@ async def test_fuel_only_vehicle(
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_preconditioning_programs_no_longer_reported(
+    hass: HomeAssistant, ssdp_client: FakeSsdpClientFactory
+) -> None:
+    entry = make_ssdp_entry()
+    await setup_entry(hass, entry)
+    programs = state(hass, "sensor", "preconditioning_programs")
+    assert programs.state == "2"
+    assert len(programs.attributes["programs"]) == 2
+
+    air_conditioning = ssdp_client.telemetry[SSDP_VIN]["vehicle"]["preconditioning"][
+        "airConditioning"
+    ]
+    del air_conditioning["programs"]
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    # Unknown, not "no programs"
+    programs = state(hass, "sensor", "preconditioning_programs")
+    assert programs.state == "unknown"
+    assert "programs" not in programs.attributes
+
+    air_conditioning["programs"] = []
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    programs = state(hass, "sensor", "preconditioning_programs")
+    assert programs.state == "0"
+    assert programs.attributes["programs"] == []
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_gps_properties_without_coordinates(
+    hass: HomeAssistant, ssdp_client: FakeSsdpClientFactory
+) -> None:
+    location = ssdp_client.telemetry[SSDP_VIN]["vehicle"]["location"]
+    del location["geometry"]
+    location["properties"] = {"type": "Estimated", "fixStatus": "NoFix"}
+
+    entry = make_ssdp_entry()
+    await setup_entry(hass, entry)
+
+    entities = registered(hass, entry)
+    assert Platform.DEVICE_TRACKER not in entities
+    assert state(hass, "sensor", "gps_acquisition_type").state == "Estimated"
+    assert state(hass, "sensor", "gps_fix_status").state == "NoFix"
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
     [

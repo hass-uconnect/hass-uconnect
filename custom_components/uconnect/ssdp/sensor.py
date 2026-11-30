@@ -85,12 +85,29 @@ def hhmm(value: str | None) -> str | None:
     return f"{h:02}:{m:02}" + (f":{s:02}" if s else "")
 
 
-def _preconditioning_programs(v: Vehicle) -> int | None:
-    """The number of programs, if the telemetry lists them (the library gives
-    an empty list both for none and when the list is missing)"""
+def _has_programs(v: Vehicle) -> bool:
+    """Whether the telemetry lists the preconditioning programs (the library
+    gives an empty list both for none and when the list is missing)"""
 
     programs = _raw(v, "vehicle", "preconditioning", "airConditioning", "programs")
-    return len(v.preconditioning_programs) if isinstance(programs, list) else None
+    return isinstance(programs, list)
+
+
+def _preconditioning_programs(v: Vehicle) -> int | None:
+    return len(v.preconditioning_programs) if _has_programs(v) else None
+
+
+def _gps(attribute: str, prop: str) -> Callable[[Vehicle], str | None]:
+    """A GPS property, also when the telemetry has no coordinates (the library
+    then gives no location)"""
+
+    def value(v: Vehicle) -> str | None:
+        if v.location is not None:
+            return getattr(v.location, attribute)
+        raw = _raw(v, "vehicle", "location", "properties", prop)
+        return raw if isinstance(raw, str) else None
+
+    return value
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -276,7 +293,10 @@ SENSORS: tuple[SsdpSensorEntityDescription, ...] = (
         icon="mdi:calendar-clock",
         state_class=SensorStateClass.MEASUREMENT,
         value=_preconditioning_programs,
-        attributes=lambda v: {"programs": v.preconditioning_programs},
+        # Not "no programs" when they are not reported
+        attributes=lambda v: (
+            {"programs": v.preconditioning_programs} if _has_programs(v) else None
+        ),
     ),
     SsdpSensorEntityDescription(
         key="speed",
@@ -303,13 +323,13 @@ SENSORS: tuple[SsdpSensorEntityDescription, ...] = (
         key="gps_acquisition_type",
         icon="mdi:crosshairs-gps",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value=lambda v: v.location.acquisition_type if v.location else None,
+        value=_gps("acquisition_type", "type"),
     ),
     SsdpSensorEntityDescription(
         key="gps_fix_status",
         icon="mdi:crosshairs-gps",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value=lambda v: v.location.fix_status if v.location else None,
+        value=_gps("fix_status", "fixStatus"),
     ),
     SsdpSensorEntityDescription(
         key="fuel_type",
