@@ -203,6 +203,15 @@
             },
             "roof_window_open": {
                 "name": "Dakraam open"
+            },
+            "charging_schedule_enabled": {
+                "name": "Laadschema ingeschakeld"
+            },
+            "wiping_blades": {
+                "name": "Ruitenwissers"
+            },
+            "daylight": {
+                "name": "Daglicht"
             }
         },
         "button": {
@@ -356,6 +365,48 @@
             },
             "charging_status": {
                 "name": "Laadstatus"
+            },
+            "battery_health_resistance": {
+                "name": "Gezondheid hoogspanningsaccu (weerstand)"
+            },
+            "battery_residual_energy": {
+                "name": "Resterende energie hoogspanningsaccu"
+            },
+            "charging_mode": {
+                "name": "Laadmodus"
+            },
+            "charging_speed": {
+                "name": "Laadsnelheid"
+            },
+            "charge_limit": {
+                "name": "Laadlimiet"
+            },
+            "charging_settings_mode": {
+                "name": "Ingestelde laadmodus"
+            },
+            "charging_settings_speed": {
+                "name": "Ingestelde laadsnelheid"
+            },
+            "charging_schedule_start": {
+                "name": "Start laadschema"
+            },
+            "preconditioning_programs": {
+                "name": "Voorconditioneringsprogramma's"
+            },
+            "speed": {
+                "name": "Snelheid"
+            },
+            "acceleration": {
+                "name": "Acceleratie"
+            },
+            "powertrain_status": {
+                "name": "Status aandrijflijn"
+            },
+            "gps_acquisition_type": {
+                "name": "GPS-acquisitietype"
+            },
+            "gps_fix_status": {
+                "name": "GPS-fixstatus"
             }
         },
         "switch": {
