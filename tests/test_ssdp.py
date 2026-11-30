@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from py_uconnect.command import COMMAND_DOORS_LOCK
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -1618,6 +1619,59 @@ async def test_charging_settings_and_schedule(
     await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_charging_speeds_follow_unit_system(
+    hass: HomeAssistant, ssdp_client: FakeSsdpClientFactory
+) -> None:
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    charging = _electric_charging(ssdp_client.telemetry[SSDP_VIN])
+    charging["chargingSpeed"] = 25
+    charging["settings"]["chargingSpeed"] = 30
+
+    entry = make_ssdp_entry()
+    await setup_entry(hass, entry)
+
+    for key in ("charging_speed", "charging_settings_speed", "speed"):
+        unit = state(hass, "sensor", key).attributes["unit_of_measurement"]
+        assert unit == "mph", key
+    assert float(state(hass, "sensor", "charging_speed").state) == pytest.approx(
+        15.5, abs=0.1
+    )
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("air_conditioning", "expected"),
+    [
+        # A status without a program list: no sensor
+        ({"status": "Disabled"}, None),
+        ({"status": "Disabled", "programs": []}, "0"),
+        ({"programs": []}, "0"),
+        ({"programs": [{"slot": 1}, "junk"]}, "1"),
+    ],
+)
+async def test_preconditioning_programs(
+    hass: HomeAssistant,
+    ssdp_client: FakeSsdpClientFactory,
+    air_conditioning: dict[str, Any],
+    expected: str | None,
+) -> None:
+    preconditioning = ssdp_client.telemetry[SSDP_VIN]["vehicle"]["preconditioning"]
+    preconditioning["airConditioning"] = air_conditioning
+
+    entry = make_ssdp_entry()
+    await setup_entry(hass, entry)
+
+    if expected is None:
+        assert (
+            "preconditioning_programs" not in registered(hass, entry)[Platform.SENSOR]
+        )
+    else:
+        assert state(hass, "sensor", "preconditioning_programs").state == expected
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_fuel_only_vehicle(
     hass: HomeAssistant, ssdp_client: FakeSsdpClientFactory
 ) -> None:
@@ -1659,6 +1713,12 @@ async def test_fuel_only_vehicle(
         ("PT22H30M15S", "22:30:15"),
         ("PT45M", "00:45"),
         ("PT0S", "00:00"),
+        # Unnormalized components
+        ("PT90M", "01:30"),
+        ("PT1H75S", "01:01:15"),
+        ("PT1439M", "23:59"),
+        # Not a time of day
+        ("PT24H", "PT24H"),
         ("PT", "PT"),
         ("22:30", "22:30"),
         (None, None),

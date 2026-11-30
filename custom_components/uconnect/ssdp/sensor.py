@@ -36,11 +36,21 @@ from .entity import SsdpEntity
 from .vehicle import has_battery
 
 
+def _raw(v: Vehicle, *keys: str) -> Any:
+    """A value of the telemetry as received"""
+
+    value: Any = v.raw_telemetry
+    for key in keys:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)
+    return value
+
+
 def _privacy(v: Vehicle) -> str | None:
     """The privacy state as reported, "None" when privacy mode is off"""
 
-    privacy = (v.raw_telemetry or {}).get("privacy")
-    state = privacy.get("state") if isinstance(privacy, dict) else None
+    state = _raw(v, "privacy", "state")
     return state if isinstance(state, str) else None
 
 
@@ -65,13 +75,22 @@ def hhmm(value: str | None) -> str | None:
         return value
 
     h, m, s = (int(x or 0) for x in match.groups())
+    # Components can overflow, e.g. PT90M
+    total = h * 3600 + m * 60 + s
+    if total >= 24 * 3600:
+        return value
+
+    h, rest = divmod(total, 3600)
+    m, s = divmod(rest, 60)
     return f"{h:02}:{m:02}" + (f":{s:02}" if s else "")
 
 
 def _preconditioning_programs(v: Vehicle) -> int | None:
-    if v.preconditioning_status is None and not v.preconditioning_programs:
-        return None
-    return len(v.preconditioning_programs)
+    """The number of programs, if the telemetry lists them (the library gives
+    an empty list both for none and when the list is missing)"""
+
+    programs = _raw(v, "vehicle", "preconditioning", "airConditioning", "programs")
+    return len(v.preconditioning_programs) if isinstance(programs, list) else None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -221,7 +240,8 @@ SENSORS: tuple[SsdpSensorEntityDescription, ...] = (
     SsdpSensorEntityDescription(
         key="charging_speed",
         icon="mdi:speedometer",
-        # The range gained per hour, not a speed to convert
+        # The range gained per hour: km/h, or mph with imperial units
+        device_class=SensorDeviceClass.SPEED,
         native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
@@ -240,6 +260,7 @@ SENSORS: tuple[SsdpSensorEntityDescription, ...] = (
     SsdpSensorEntityDescription(
         key="charging_settings_speed",
         icon="mdi:speedometer",
+        device_class=SensorDeviceClass.SPEED,
         native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
