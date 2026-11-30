@@ -47,6 +47,7 @@ from custom_components.uconnect.coordinator import (
     async_get_coordinators,
 )
 from custom_components.uconnect.frontend_cards import _build_vehicle_list
+from custom_components.uconnect.ssdp.sensor import hhmm
 from custom_components.uconnect.ssdp.vehicle import has_battery
 
 from .conftest import (
@@ -82,11 +83,28 @@ SENSORS = {
     "battery_voltage",
     "battery_12v_level",
     "battery_health",
+    "battery_health_resistance",
     "battery_temperature",
+    "battery_residual_energy",
     "charging_status",
+    "charging_mode",
+    "charging_settings_mode",
+    "preconditioning_programs",
+    "speed",
+    "acceleration",
+    "powertrain_status",
+    "gps_acquisition_type",
+    "gps_fix_status",
     "fuel_type",
     "privacy_mode",
     "timestamp_status",
+}
+# Not in the telemetry of the issue
+CHARGING_SENSORS = {
+    "charging_speed",
+    "charge_limit",
+    "charging_settings_speed",
+    "charging_schedule_start",
 }
 BINARY_SENSORS = {
     "ignition_on",
@@ -105,6 +123,8 @@ BINARY_SENSORS = {
     "wheel_front_right_pressure_warning",
     "wheel_rear_left_pressure_warning",
     "wheel_rear_right_pressure_warning",
+    "wiping_blades",
+    "daylight",
 }
 COMMAND_ENTITIES = {
     Platform.LOCK: {"lock_doors"},
@@ -501,8 +521,18 @@ async def test_entities(
         "battery_voltage": "13.83",
         "battery_12v_level": "93",
         "battery_health": "99",
+        "battery_health_resistance": "100",
         "battery_temperature": "14",
+        "battery_residual_energy": "9.5",
         "charging_status": "InProgress",
+        "charging_mode": "No",
+        "charging_settings_mode": "No",
+        "preconditioning_programs": "2",
+        "speed": "0",
+        "acceleration": "0",
+        "powertrain_status": "NotRunning",
+        "gps_acquisition_type": "Acquire",
+        "gps_fix_status": "3D",
         "fuel_type": "PHEV",
         "privacy_mode": "None",
         "timestamp_status": "2026-11-26T21:16:59+00:00",
@@ -511,6 +541,15 @@ async def test_entities(
         assert state(hass, "sensor", key).state == value, key
 
     assert state(hass, "sensor", "odometer").attributes["unit_of_measurement"] == "km"
+    assert (
+        state(hass, "sensor", "battery_residual_energy").attributes[
+            "unit_of_measurement"
+        ]
+        == "kWh"
+    )
+    assert state(hass, "sensor", "speed").attributes["unit_of_measurement"] == "km/h"
+    programs = state(hass, "sensor", "preconditioning_programs").attributes["programs"]
+    assert [p["start"] for p in programs] == ["PT7H15M", "PT8H15M"]
     assert (
         state(hass, "sensor", "state_of_charge").name == "JEEP Compass HVBattery Charge"
     )
@@ -525,6 +564,8 @@ async def test_entities(
         "hood_open": "off",
         "door_driver_open": "off",
         "wheel_front_left_pressure_warning": "off",
+        "wiping_blades": "off",
+        "daylight": "on",
     }
     for key, value in binary.items():
         assert state(hass, "binary_sensor", key).state == value, key
@@ -1536,3 +1577,92 @@ async def test_charge_now_registered_when_battery_telemetry_returns(
     assert hass.services.has_service(DOMAIN, "charge_now")
 
     await hass.config_entries.async_unload(entry.entry_id)
+
+
+def _electric_charging(telemetry: dict[str, Any]) -> dict[str, Any]:
+    [energy] = (e for e in telemetry["vehicle"]["energies"] if e["type"] == "Electric")
+    return energy["extension"]["electric"]["charging"]
+
+
+async def test_charging_settings_and_schedule(
+    hass: HomeAssistant, ssdp_client: FakeSsdpClientFactory
+) -> None:
+    charging = _electric_charging(ssdp_client.telemetry[SSDP_VIN])
+    charging["chargingSpeed"] = 25
+    charging["settings"].update(chargingSpeed=30, chargeLimit="Level4")
+    charging["schedule"] = {"unitary": {"enabled": True, "start": "PT22H30M"}}
+
+    entry = make_ssdp_entry()
+    await setup_entry(hass, entry)
+
+    entities = registered(hass, entry)
+    assert entities[Platform.SENSOR] == SENSORS | CHARGING_SENSORS
+    assert entities[Platform.BINARY_SENSOR] == BINARY_SENSORS | {
+        "charging_schedule_enabled"
+    }
+
+    sensors = {
+        "charging_speed": "25",
+        "charging_settings_speed": "30",
+        "charge_limit": "Level4",
+        "charging_schedule_start": "22:30",
+    }
+    for key, value in sensors.items():
+        assert state(hass, "sensor", key).state == value, key
+    assert (
+        state(hass, "sensor", "charging_speed").attributes["unit_of_measurement"]
+        == "km/h"
+    )
+    assert state(hass, "binary_sensor", "charging_schedule_enabled").state == "on"
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_fuel_only_vehicle(
+    hass: HomeAssistant, ssdp_client: FakeSsdpClientFactory
+) -> None:
+    telemetry = ssdp_client.telemetry[SSDP_VIN]
+    telemetry["vehicle"]["energies"] = [
+        e for e in telemetry["vehicle"]["energies"] if e["type"] != "Electric"
+    ]
+
+    entry = make_ssdp_entry()
+    await setup_entry(hass, entry)
+
+    entities = registered(hass, entry)
+    assert entities[Platform.SENSOR] == SENSORS - {
+        "state_of_charge",
+        "range_gas",
+        "range_total",
+        "battery_health",
+        "battery_health_resistance",
+        "battery_temperature",
+        "battery_residual_energy",
+        "charging_status",
+        "charging_mode",
+        "charging_settings_mode",
+    }
+    assert entities[Platform.BINARY_SENSOR] == BINARY_SENSORS - {
+        "plugged_in",
+        "charging",
+    }
+    assert state(hass, "sensor", "distance_to_empty").state == "432"
+
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("PT7H", "07:00"),
+        ("PT7H15M", "07:15"),
+        ("PT22H30M15S", "22:30:15"),
+        ("PT45M", "00:45"),
+        ("PT0S", "00:00"),
+        ("PT", "PT"),
+        ("22:30", "22:30"),
+        (None, None),
+    ],
+)
+def test_hhmm(value: str | None, expected: str | None) -> None:
+    assert hhmm(value) == expected

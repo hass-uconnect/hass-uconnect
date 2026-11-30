@@ -93,6 +93,11 @@ the vehicles shown in their 2.0 app. Please report whether they do.
 
 - Log in with the email and password of the app. When the saved login expires, the
   integration logs in again by itself.
+- **Data**: battery and fuel levels, ranges, odometer, service, 12V battery, HV battery
+  health, temperature and energy left, charging (cable, status, mode, speed, limit and
+  schedule), doors, windows, locks, tyre warnings, ignition, speed, acceleration,
+  powertrain, wipers, daylight, climate preconditioning and its programs, privacy mode
+  and the location with its GPS fix. Each vehicle only gets the values it reports.
 - **Remote commands** (door lock, engine start, climate preconditioning, charging,
   horn, lights, wake-up, location) need a one-time setup: right after adding the
   integration, or later under *Configure*, an SMS with a code is sent to the phone
@@ -106,8 +111,8 @@ the vehicles shown in their 2.0 app. Please report whether they do.
 - A Stellantis account is shared by the brands. If two entries (e.g. `JEEP_EU_SSDP` and
   `PEUGEOT_EU_SSDP` of the same account) list the same vehicle, it is only added by one
   of them.
-- Not supported yet for these vehicles: trunk lock, charge schedules and the vehicle
-  image. Remote engine start is offered for all of them but untested: vehicles without
+- Not supported yet for these vehicles: trunk lock, setting charge schedules and the
+  vehicle image. Remote engine start is offered for all of them but untested: vehicles without
   it report an error.
 
 ## SiriusXM Guardian Vehicles

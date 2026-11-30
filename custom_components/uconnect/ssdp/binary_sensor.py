@@ -77,6 +77,22 @@ BINARY_SENSORS: tuple[SsdpBinarySensorEntityDescription, ...] = (
         device_class=BinarySensorDeviceClass.MOVING,
         value=lambda v: v.moving,
     ),
+    SsdpBinarySensorEntityDescription(
+        key="charging_schedule_enabled",
+        icon="mdi:calendar-clock",
+        value=lambda v: v.charging_schedule_enabled,
+    ),
+    SsdpBinarySensorEntityDescription(
+        key="wiping_blades",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        icon="mdi:wiper",
+        value=lambda v: v.wiping_blades,
+    ),
+    SsdpBinarySensorEntityDescription(
+        key="daylight",
+        device_class=BinarySensorDeviceClass.LIGHT,
+        value=lambda v: v.daylight,
+    ),
     *(
         SsdpBinarySensorEntityDescription(
             key=key, device_class=device_class, value=_opening(identifier)

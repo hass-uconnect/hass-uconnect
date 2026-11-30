@@ -203,6 +203,15 @@
             },
             "roof_window_open": {
                 "name": "Toit ouvrant ouvert"
+            },
+            "charging_schedule_enabled": {
+                "name": "Charge programmée activée"
+            },
+            "wiping_blades": {
+                "name": "Essuie-glaces"
+            },
+            "daylight": {
+                "name": "Lumière du jour"
             }
         },
         "button": {
@@ -353,6 +362,48 @@
             },
             "charging_status": {
                 "name": "État de la charge"
+            },
+            "battery_health_resistance": {
+                "name": "Santé de la batterie haute tension (résistance)"
+            },
+            "battery_residual_energy": {
+                "name": "Énergie restante de la batterie haute tension"
+            },
+            "charging_mode": {
+                "name": "Mode de charge"
+            },
+            "charging_speed": {
+                "name": "Vitesse de charge"
+            },
+            "charge_limit": {
+                "name": "Limite de charge"
+            },
+            "charging_settings_mode": {
+                "name": "Mode de charge configuré"
+            },
+            "charging_settings_speed": {
+                "name": "Vitesse de charge configurée"
+            },
+            "charging_schedule_start": {
+                "name": "Début de la charge programmée"
+            },
+            "preconditioning_programs": {
+                "name": "Programmes de préconditionnement"
+            },
+            "speed": {
+                "name": "Vitesse"
+            },
+            "acceleration": {
+                "name": "Accélération"
+            },
+            "powertrain_status": {
+                "name": "État de la chaîne de traction"
+            },
+            "gps_acquisition_type": {
+                "name": "Type d'acquisition GPS"
+            },
+            "gps_fix_status": {
+                "name": "État du fix GPS"
             }
         },
         "switch": {
