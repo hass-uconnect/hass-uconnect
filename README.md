@@ -169,9 +169,11 @@ The integration includes a custom Lovelace card (`custom:uconnect-vehicle-card`)
 - **Header**: Vehicle name and VIN (or custom license plate)
 - **Indicators**: Doors, windows (including the rear ones and the sunroof), trunk or liftgate, charging status, ignition
 - **SOC/Fuel bar**: Battery percentage with charging animation, range value
-- **Vehicle image**: From the image entity (if available)
-- **Mini map**: Live location from the device tracker
+- **Status tiles**: Charging, locks, windows and the commands your vehicle has, each one showing its state and running its command on a tap
+- **Mini map**: Live location from the device tracker, with the car itself as the marker. A tap on the map opens walking directions to the car (Apple Maps on Apple devices, Google Maps elsewhere)
+- **Vehicle image**: From the image entity (if available), off by default since the car is on the map
 - **Quick info**: Location, range, charging state, tire pressure, 12V battery, odometer
+- **Actions**: Lock/unlock, trunk, preconditioning, climate, remote start, charge now, lights, lights and horn, locate, update, for the command entities your vehicle has (they need the "add command entities" option). A tap runs the command, a long press opens the entity's dialog. Unlocking and remote start ask for confirmation first.
 
 To add the card: Edit a dashboard, add a card, search for "Uconnect Vehicle", and select your vehicle.
 
@@ -182,7 +184,11 @@ With dashboards in YAML mode, where resources can't be added by integrations, th
 Card configuration options (all toggleable):
 - `device_id` (required): Select your vehicle
 - `license_plate`: Display a license plate instead of VIN
-- `show_indicators`, `show_range`, `show_image`, `show_map`, `show_buttons`: Toggle sections
+- `show_indicators`, `show_range`, `show_image`, `show_map`, `show_buttons`, `show_actions`: Toggle sections (`show_image` is off by default)
+- `merge_trunk`: One lock tile for the doors and the trunk
+- `show_trail`: Draw the trip trail of the last 24 hours on the map
+
+The card follows the language of the user: English, French, German, Italian, Spanish, Dutch, Polish and Portuguese (Portugal and Brazil).
 
 ## Useful Resources
 

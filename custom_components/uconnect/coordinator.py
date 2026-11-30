@@ -305,11 +305,17 @@ class UconnectDataUpdateCoordinator(DataUpdateCoordinator[bool]):
             raise HomeAssistantError(f"{what}: {err}") from err
 
     async def _async_run(self, coro: Awaitable[bool], what: str) -> None:
-        """Wait for the result of an operation, then refresh the data"""
+        """Wait for the result of an operation, then refresh the data.
 
-        ok = await self._async_call(coro, what)
+        The data is refreshed whatever the answer: accepted, refused, an error
+        or no result in time (the vehicle may still have executed it), so the
+        entities always show the state the vehicle reports after the attempt.
+        """
 
-        await self.async_refresh()
+        try:
+            ok = await self._async_call(coro, what)
+        finally:
+            await self.async_refresh()
 
         if not ok:
             raise HomeAssistantError(f"{what} failed")

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import logging
 from pathlib import Path
 
@@ -11,6 +13,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
+from PIL import Image
 from py_uconnect import APIError, UconnectError, Vehicle
 
 from .const import DOMAIN
@@ -57,6 +60,7 @@ async def async_setup_entry(
 
         if image_url:
             entities.append(UconnectVehicleImage(coordinator, vehicle, hass, image_url))
+            entities.append(UconnectMarkerImage(coordinator, vehicle, hass, image_url))
 
     async_add_entities(entities)
 
@@ -196,3 +200,72 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
         self._cache_path.parent.mkdir(parents=True, exist_ok=True)
         self._cache_path.write_bytes(data)
         self._url_path.write_text(url)
+
+
+# Size of the square marker picture, in pixels
+MARKER_SIZE = 256
+# Alpha below this is shadow or anti-aliasing, not the car
+MARKER_ALPHA_FLOOR = 24
+
+
+def square_marker(data: bytes) -> bytes:
+    """The vehicle picture made square for map markers.
+
+    Maps crop entity pictures to a square: the car, wider than tall, lost its
+    front and back. The car is cut to its outline, then set on a transparent
+    square, wheels at the bottom so it stands right above the marker's tip.
+    """
+    with Image.open(io.BytesIO(data)) as source:
+        img = source.convert("RGBA")
+    bbox = (
+        img.getchannel("A")
+        .point(lambda a: 255 if a > MARKER_ALPHA_FLOOR else 0)
+        .getbbox()
+    )
+    if bbox:
+        img = img.crop(bbox)
+    side = max(img.size)
+    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    canvas.alpha_composite(img, ((side - img.width) // 2, side - img.height))
+    canvas.thumbnail((MARKER_SIZE, MARKER_SIZE), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    canvas.save(out, "PNG", optimize=True)
+    return out.getvalue()
+
+
+class UconnectMarkerImage(UconnectVehicleImage):
+    """The vehicle picture made square, the location's marker on maps."""
+
+    _attr_entity_registry_visible_default = False
+
+    def __init__(
+        self,
+        coordinator: UconnectDataUpdateCoordinator,
+        vehicle: Vehicle,
+        hass: HomeAssistant,
+        image_url: str,
+    ) -> None:
+        """Initialize the marker image entity."""
+        super().__init__(coordinator, vehicle, hass, image_url)
+        self._attr_unique_id = f"{DOMAIN}_{vehicle.vin}_marker"
+        self._attr_translation_key = "marker"
+        self._attr_icon = "mdi:map-marker"
+        self._attr_content_type = "image/png"
+        self._marker: tuple[str, bytes] | None = None
+
+    async def async_image(self) -> bytes | None:
+        """Return the square marker, made again when the picture changes."""
+        data = await super().async_image()
+        if data is None:
+            return None
+        # super() may have taken the content type the CDN announced
+        self._attr_content_type = "image/png"
+        digest = hashlib.sha256(data).hexdigest()
+        if self._marker is None or self._marker[0] != digest:
+            try:
+                marker = await self.hass.async_add_executor_job(square_marker, data)
+            except OSError as err:
+                _LOGGER.warning("Cannot make the map marker picture: %s", err)
+                return None
+            self._marker = (digest, marker)
+        return self._marker[1]
