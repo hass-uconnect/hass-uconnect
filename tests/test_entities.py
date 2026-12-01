@@ -297,6 +297,30 @@ async def test_images(
     assert hass.states.get(entity_id(hass, "image", ICE_VIN, "image")) is not None
 
 
+async def test_no_image_for_unsafe_vin(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_client: FakeClient
+) -> None:
+    # The VIN names the cache files of the image
+    vin = "../../www/jeep"
+    item = next(x for x in fake_client.list_items if x["vin"] == ICE_VIN)
+    item["vin"] = vin
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    for key in ("image", "marker"):
+        assert (
+            registry.async_get_entity_id("image", DOMAIN, f"{DOMAIN}_{vin}_{key}")
+            is None
+        )
+        assert entity_id(hass, "image", EV_VIN, key)
+    fake_client.api.get_vehicle_image.assert_not_awaited()
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{DOMAIN}_{vin}_odometer")
+
+    await hass.config_entries.async_unload(config_entry.entry_id)
+
+
 @pytest.fixture
 def image_cache(tmp_path: Path) -> Iterator[None]:
     """Keep the downloaded images out of the shared test config directory"""

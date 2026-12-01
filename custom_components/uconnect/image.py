@@ -54,6 +54,13 @@ async def async_setup_entry(
 
     entities = []
     for vehicle in coordinator.client.vehicles.values():
+        # The cache files are named after the VIN, which comes from the API:
+        # it must not be able to name a file elsewhere
+        vin = vehicle.vin
+        if not isinstance(vin, str) or not (vin.isascii() and vin.isalnum()):
+            _LOGGER.warning("No image for a vehicle with an unexpected VIN")
+            continue
+
         image_url = vehicle.image_url or await _async_fetch_image_url(
             coordinator, vehicle.vin
         )
