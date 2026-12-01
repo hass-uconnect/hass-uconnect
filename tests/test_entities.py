@@ -119,6 +119,25 @@ async def test_sensors(hass: HomeAssistant, setup_integration: MockConfigEntry) 
     assert maintenance.attributes["total_records"] == 1
 
 
+async def test_sensor_display_precision(
+    hass: HomeAssistant, setup_integration: MockConfigEntry
+) -> None:
+    registry = er.async_get(hass)
+
+    def precision(key: str) -> int | None:
+        entry = registry.async_get(entity_id(hass, "sensor", EV_VIN, key))
+        return entry.options.get("sensor", {}).get("suggested_display_precision")
+
+    # Tenths of a volt tell a weak 12 V battery from a good one
+    assert precision("battery_voltage") == 1
+    assert precision("distance_to_empty") == 0
+    assert precision("state_of_charge") == 0
+    assert precision("odometer") == 2
+    # Not a number
+    assert state(hass, "sensor", EV_VIN, "battery_state_of_charge") == "NORMAL"
+    assert precision("battery_state_of_charge") is None
+
+
 async def test_charge_schedule_sensor(
     hass: HomeAssistant, setup_integration: MockConfigEntry
 ) -> None:
