@@ -7,6 +7,9 @@
 const WS_TYPE = "uconnect/vehicle_cards";
 const CARD_TAG = "uconnect-vehicle-card";
 const CACHE_MS = 30_000;
+// A failed request for the vehicles is tried again after this long, not on
+// every state update
+const RETRY_MS = 5_000;
 
 // Card texts, in the language of the Home Assistant user (English fallback)
 const STRINGS = {
@@ -1448,6 +1451,7 @@ class UconnectVehicleCard extends HTMLElement {
 
     const now = Date.now();
     if (this._vehicles && now - this._vehiclesFetchedAt < CACHE_MS) return;
+    if (now - (this._vehiclesFailedAt || 0) < RETRY_MS) return;
     if (this._fetchInFlight) return;
 
     this._fetchInFlight = hass
@@ -1456,7 +1460,9 @@ class UconnectVehicleCard extends HTMLElement {
         this._vehicles = Array.isArray(payload?.vehicles) ? payload.vehicles : [];
         this._vehiclesFetchedAt = Date.now();
       })
-      .catch(() => {})
+      .catch(() => {
+        this._vehiclesFailedAt = Date.now();
+      })
       .finally(() => {
         this._fetchInFlight = null;
         this._render();
