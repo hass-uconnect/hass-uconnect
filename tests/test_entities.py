@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 import hashlib
 import io
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -383,6 +384,117 @@ async def test_image_error_not_retried(
 
     assert status != 200
     assert aioclient_mock.call_count == 1
+
+
+async def test_image_too_large_not_kept(
+    hass: HomeAssistant,
+    image_cache: None,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    setup_integration: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    aioclient_mock.get(IMAGE_URL, content=PNG, headers={"Content-Type": "image/png"})
+
+    with patch("custom_components.uconnect.image.MAX_IMAGE_BYTES", len(PNG) - 1):
+        status, _, _ = await _get_image(hass, hass_client)
+
+    assert status != 200
+    assert not await hass.async_add_executor_job(os.listdir, tmp_path)
+
+    status, _, body = await _get_image(hass, hass_client)
+
+    assert (status, body) == (200, PNG)
+
+
+async def test_image_cache_too_large_not_read(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    fake_client: FakeClient,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    # Kept by a version without the limit, and the new one cannot be fetched
+    (tmp_path / f"{ICE_VIN}.img").write_bytes(b"x" * 100)
+    (tmp_path / f"{ICE_VIN}.url").write_text(IMAGE_URL)
+    aioclient_mock.get(IMAGE_URL, status=500)
+
+    with (
+        patch("custom_components.uconnect.image.CACHE_DIR", str(tmp_path)),
+        patch("custom_components.uconnect.image.MAX_IMAGE_BYTES", 99),
+    ):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+        status, _, _ = await _get_image(hass, hass_client)
+        assert status != 200
+        assert aioclient_mock.call_count == 1
+
+        await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+def test_square_marker_refuses_a_huge_picture() -> None:
+    out = io.BytesIO()
+    Image.new("RGBA", (600, 340)).save(out, "PNG")
+
+    with (
+        patch("custom_components.uconnect.image.MAX_IMAGE_PIXELS", 600 * 340 - 1),
+        pytest.raises(ValueError),
+    ):
+        square_marker(out.getvalue())
+
+
+def test_square_marker_refuses_other_formats() -> None:
+    # Pillow reads EPS too, by running Ghostscript
+    eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\nshowpage\n"
+
+    with (
+        patch("PIL.EpsImagePlugin.Ghostscript") as ghostscript,
+        pytest.raises(OSError),
+    ):
+        square_marker(eps)
+
+    ghostscript.assert_not_called()
+
+
+def test_square_marker_of_a_thin_picture() -> None:
+    # Within the pixel limit, a square as wide as the picture is not: nothing
+    # larger than the picture or the marker is made
+    out = io.BytesIO()
+    Image.new("RGBA", (4100, 2), (200, 150, 150, 255)).save(out, "PNG")
+
+    with patch.object(Image, "new", wraps=Image.new) as new:
+        marker = square_marker(out.getvalue())
+
+    for call in new.call_args_list:
+        width, height = call.args[1] if len(call.args) > 1 else call.kwargs["size"]
+        assert width * height <= max(4100 * 2, 256 * 256)
+    with Image.open(io.BytesIO(marker)) as img:
+        assert img.size == (256, 256)
+
+
+async def test_marker_of_unreadable_picture(
+    hass: HomeAssistant,
+    image_cache: None,
+    aioclient_mock: AiohttpClientMocker,
+    setup_integration: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # More pixels than Pillow accepts at all: not an OSError
+    aioclient_mock.get(IMAGE_URL, content=PNG, headers={"Content-Type": "image/png"})
+    marker = hass.states.get(entity_id(hass, "image", ICE_VIN, "marker"))
+    client = await hass_client()
+
+    with patch(
+        "custom_components.uconnect.image.Image.open",
+        side_effect=Image.DecompressionBombError("too large"),
+    ):
+        resp = await client.get(marker.attributes["entity_picture"])
+
+    assert resp.status != 200
+    assert "Cannot make the map marker picture: too large" in caplog.text
 
 
 async def test_vehicle_card_websocket(

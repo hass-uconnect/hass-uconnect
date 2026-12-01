@@ -39,6 +39,16 @@ BROWSER_HEADERS = {
 }
 FETCH_HEADERS: tuple[dict[str, str], ...] = (BROWSER_HEADERS, {})
 
+# The pictures are a few hundred kilobytes. Larger ones are refused rather
+# than held in memory: the URL and what it serves are not under our control
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+# A small file can unpack to a huge picture, this many pixels are decoded
+MAX_IMAGE_PIXELS = 16_000_000
+# Pillow reads more formats than the CDNs serve, EPS among them, which it
+# hands to Ghostscript. AVIF last: a Pillow without it raises KeyError once
+# it gets to that name
+MARKER_FORMATS = ("PNG", "JPEG", "WEBP", "GIF", "AVIF")
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -178,7 +188,13 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
                             "Failed to fetch vehicle image: HTTP %s", resp.status
                         )
                         return None
-                    data = await resp.read()
+                    data = await self._read_limited(resp)
+                    if data is None:
+                        _LOGGER.warning(
+                            "Vehicle image larger than %d bytes, not fetched",
+                            MAX_IMAGE_BYTES,
+                        )
+                        return None
                     # Missing headers are reported as application/octet-stream
                     if resp.content_type.startswith("image/"):
                         self._attr_content_type = resp.content_type
@@ -190,11 +206,26 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
         _LOGGER.warning("Failed to fetch vehicle image: HTTP 403")
         return None
 
+    @staticmethod
+    async def _read_limited(resp: aiohttp.ClientResponse) -> bytes | None:
+        """Read the body, None if it is larger than MAX_IMAGE_BYTES."""
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in resp.content.iter_chunked(64 * 1024):
+            size += len(chunk)
+            if size > MAX_IMAGE_BYTES:
+                return None
+            chunks.append(chunk)
+        return b"".join(chunks)
+
     def _read_cache(self) -> bytes | None:
-        """Read cached image from disk."""
-        if self._cache_path.is_file():
-            return self._cache_path.read_bytes()
-        return None
+        """Read cached image from disk, None if it is larger than
+        MAX_IMAGE_BYTES: earlier versions kept a picture of any size."""
+        if not self._cache_path.is_file():
+            return None
+        with self._cache_path.open("rb") as f:
+            data = f.read(MAX_IMAGE_BYTES + 1)
+        return data if len(data) <= MAX_IMAGE_BYTES else None
 
     def _read_cached_url(self) -> str | None:
         """Read the URL of the cached image."""
@@ -222,7 +253,9 @@ def square_marker(data: bytes) -> bytes:
     front and back. The car is cut to its outline, then set on a transparent
     square, wheels at the bottom so it stands right above the marker's tip.
     """
-    with Image.open(io.BytesIO(data)) as source:
+    with Image.open(io.BytesIO(data), formats=MARKER_FORMATS) as source:
+        if source.width * source.height > MAX_IMAGE_PIXELS:
+            raise ValueError(f"picture of {source.width} x {source.height} pixels")
         img = source.convert("RGBA")
     bbox = (
         img.getchannel("A")
@@ -231,10 +264,12 @@ def square_marker(data: bytes) -> bytes:
     )
     if bbox:
         img = img.crop(bbox)
+    # Before the square is made: its side is the car's longest, a thin
+    # picture within the pixel limit would still make a huge one
+    img.thumbnail((MARKER_SIZE, MARKER_SIZE), Image.Resampling.LANCZOS)
     side = max(img.size)
     canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     canvas.alpha_composite(img, ((side - img.width) // 2, side - img.height))
-    canvas.thumbnail((MARKER_SIZE, MARKER_SIZE), Image.Resampling.LANCZOS)
     out = io.BytesIO()
     canvas.save(out, "PNG", optimize=True)
     return out.getvalue()
@@ -271,7 +306,8 @@ class UconnectMarkerImage(UconnectVehicleImage):
         if self._marker is None or self._marker[0] != digest:
             try:
                 marker = await self.hass.async_add_executor_job(square_marker, data)
-            except OSError as err:
+            except Exception as err:
+                # Pillow raises errors of many kinds on a picture it cannot read
                 _LOGGER.warning("Cannot make the map marker picture: %s", err)
                 return None
             self._marker = (digest, marker)
