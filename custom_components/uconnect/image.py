@@ -6,9 +6,10 @@ import hashlib
 import io
 import logging
 from pathlib import Path
+import threading
 
 import aiohttp
-from homeassistant.components.image import ImageEntity
+from homeassistant.components.image import DEFAULT_CONTENT_TYPE, ImageEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -109,6 +110,18 @@ async def _async_fetch_image_url(
     return None
 
 
+# The types a picture is served with as it came, others get the default one.
+# An SVG can hold script, which would run on Home Assistant's origin when the
+# picture is opened
+RASTER_TYPES = frozenset(
+    {"image/avif", "image/gif", "image/jpeg", "image/png", "image/webp"}
+)
+
+# The photo and the marker of a vehicle share its cache files, from executor
+# jobs that can run at once: the files are only used with the VIN's lock held
+CACHE_LOCKS: dict[str, threading.Lock] = {}
+
+
 class UconnectVehicleImage(UconnectEntity, ImageEntity):
     """Representation of a Uconnect vehicle image."""
 
@@ -129,14 +142,21 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
         cache_dir = Path(hass.config.path(CACHE_DIR))
         self._cache_path = cache_dir / f"{vehicle.vin}.img"
         self._url_path = cache_dir / f"{vehicle.vin}.url"
+        self._cache_lock = CACHE_LOCKS.setdefault(vehicle.vin, threading.Lock())
         self._cached_url: str | None = None
+        # The cached picture is fetched again once, to learn its type
+        self._refetch = False
 
     async def async_added_to_hass(self) -> None:
         """Restore cached image state on startup."""
         await super().async_added_to_hass()
-        cached_url = await self.hass.async_add_executor_job(self._read_cached_url)
+        cached_url, content_type = await self.hass.async_add_executor_job(
+            self._read_cached_url
+        )
         if cached_url and cached_url == self._image_url:
             self._cached_url = cached_url
+            # Earlier versions did not keep the type
+            self._refetch = not content_type
         self._attr_image_last_updated = dt_util.utcnow()
 
     @callback
@@ -154,23 +174,33 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
             return None
 
         # Serve from disk cache if URL matches
-        if url == self._cached_url:
-            data = await self.hass.async_add_executor_job(self._read_cache)
-            if data is not None:
-                return data
+        if url == self._cached_url and not self._refetch:
+            cached = await self.hass.async_add_executor_job(self._read_cache_with_type)
+            if cached is not None:
+                return self._serve(*cached)
 
-        # Download and cache
-        data = await self._fetch_image(url)
-        if data is not None:
-            await self.hass.async_add_executor_job(self._write_cache, data, url)
+        # Download and cache. Tried once for a picture cached without its
+        # type: if it fails, the cache is served as before
+        self._refetch = False
+        fetched = await self._fetch_image(url)
+        if fetched is not None:
+            await self.hass.async_add_executor_job(self._write_cache, *fetched, url)
             self._cached_url = url
-            return data
+            return self._serve(*fetched)
 
         # Fall back to stale cache on download failure
-        return await self.hass.async_add_executor_job(self._read_cache)
+        cached = await self.hass.async_add_executor_job(self._read_cache_with_type)
+        return self._serve(*cached) if cached is not None else None
 
-    async def _fetch_image(self, url: str) -> bytes | None:
-        """Download image from URL."""
+    def _serve(self, data: bytes, content_type: str) -> bytes:
+        """The picture, served with the type it came with if it is a known one."""
+        self._attr_content_type = (
+            content_type if content_type in RASTER_TYPES else DEFAULT_CONTENT_TYPE
+        )
+        return data
+
+    async def _fetch_image(self, url: str) -> tuple[bytes, str] | None:
+        """Download image from URL, with its content type."""
         try:
             session = async_get_clientsession(self.hass)
             for headers in FETCH_HEADERS:
@@ -196,9 +226,7 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
                         )
                         return None
                     # Missing headers are reported as application/octet-stream
-                    if resp.content_type.startswith("image/"):
-                        self._attr_content_type = resp.content_type
-                    return data
+                    return data, resp.content_type
         except Exception:
             _LOGGER.exception("Error fetching vehicle image")
             return None
@@ -227,17 +255,34 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
             data = f.read(MAX_IMAGE_BYTES + 1)
         return data if len(data) <= MAX_IMAGE_BYTES else None
 
-    def _read_cached_url(self) -> str | None:
-        """Read the URL of the cached image."""
-        if self._url_path.is_file():
-            return self._url_path.read_text().strip()
-        return None
+    def _read_cache_with_type(self) -> tuple[bytes, str] | None:
+        """Read cached image and its content type."""
+        with self._cache_lock:
+            data = self._read_cache()
+            return None if data is None else (data, self._read_url_file()[1])
 
-    def _write_cache(self, data: bytes, url: str) -> None:
-        """Write image and its source URL to disk."""
-        self._cache_path.parent.mkdir(parents=True, exist_ok=True)
-        self._cache_path.write_bytes(data)
-        self._url_path.write_text(url)
+    def _read_cached_url(self) -> tuple[str, str]:
+        """Read the URL of the cached image and its content type."""
+        with self._cache_lock:
+            return self._read_url_file()
+
+    def _read_url_file(self) -> tuple[str, str]:
+        """Read the URL file. The cache lock must be held.
+
+        The type is on a second line, which the files of earlier versions do
+        not have.
+        """
+        if not self._url_path.is_file():
+            return "", ""
+        url, _, content_type = self._url_path.read_text().strip().partition("\n")
+        return url, content_type
+
+    def _write_cache(self, data: bytes, content_type: str, url: str) -> None:
+        """Write image, its source URL and its content type to disk."""
+        with self._cache_lock:
+            self._cache_path.parent.mkdir(parents=True, exist_ok=True)
+            self._cache_path.write_bytes(data)
+            self._url_path.write_text(f"{url}\n{content_type}")
 
 
 # Size of the square marker picture, in pixels
