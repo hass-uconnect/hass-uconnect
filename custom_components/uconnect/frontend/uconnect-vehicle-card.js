@@ -1013,7 +1013,8 @@ class UconnectVehicleCard extends HTMLElement {
     this._config = cfg.license_plate
       ? { ...cfg, license_plate: sanitizePlate(cfg.license_plate) }
       : cfg;
-    this._initialized = false;
+    // Home Assistant also calls this on a card already shown, when its
+    // configuration changes: the shadow root is kept (see the hass setter)
     this._vehicles = null;
     this._vehiclesFetchedAt = 0;
     this._fetchInFlight = null;
@@ -1638,7 +1639,8 @@ class UconnectVehicleCard extends HTMLElement {
       return;
     }
 
-    if (this._cachedMapCard && this._cachedMapTracker === mapKey) {
+    // The cached map is reused, unless a message or a hidden map removed it
+    if (this._cachedMapCard && this._cachedMapTracker === mapKey && target.contains(this._cachedMapCard)) {
       this._cachedMapCard.hass = hass;
       if (this._mapAgeEl) this._mapAgeEl.textContent = this._mapCaption(hass, age);
       return;
