@@ -36,6 +36,7 @@ from py_uconnect.brands import BRANDS as BRANDS_BY_NAME
 
 from .const import (
     BRANDS,
+    CONF_ADD_COMMAND_ENTITIES,
     CONF_BRAND_REGION,
     CONF_CHARGING_REFRESH_INTERVAL,
     CONF_DISABLE_TLS_VERIFICATION,
@@ -143,6 +144,10 @@ class UconnectDataUpdateCoordinator(DataUpdateCoordinator[bool]):
 
         self.charging_refresh_interval: int = self._read_charging_refresh_interval(
             config_entry
+        )
+        # The platforms add the command entities at setup
+        self._command_entities = bool(
+            config_entry.options.get(CONF_ADD_COMMAND_ENTITIES)
         )
 
         super().__init__(
@@ -369,6 +374,14 @@ class UconnectDataUpdateCoordinator(DataUpdateCoordinator[bool]):
         self, hass: HomeAssistant, config_entry: UconnectConfigEntry
     ) -> None:
         """Apply changed options"""
+
+        if (
+            bool(config_entry.options.get(CONF_ADD_COMMAND_ENTITIES))
+            != self._command_entities
+        ):
+            # The new coordinator reads the other options
+            hass.config_entries.async_schedule_reload(config_entry.entry_id)
+            return
 
         self.update_interval = self._read_scan_interval(config_entry)
         self.charging_refresh_interval = self._read_charging_refresh_interval(
