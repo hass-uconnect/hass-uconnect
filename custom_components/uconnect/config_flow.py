@@ -21,6 +21,11 @@ from homeassistant.helpers.aiohttp_client import (
     async_create_clientsession,
     async_get_clientsession,
 )
+from homeassistant.helpers.selector import (
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from py_uconnect import API, AuthenticationError, UconnectError
 from py_uconnect.brands import BRANDS as BRANDS_BY_NAME
 import stellantis_ssdp
@@ -52,12 +57,17 @@ from .ssdp.coordinator import async_create_login_session
 
 _LOGGER = logging.getLogger(__name__)
 
+# The PIN authorizes remote commands: not shown in clear, like the password
+PIN_SELECTOR = TextSelector(
+    TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="off")
+)
+
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_USERNAME): str,
         vol.Required(CONF_PASSWORD): str,
         vol.Required(CONF_BRAND_REGION): vol.In(BRANDS),
-        vol.Optional(CONF_PIN, default=DEFAULT_PIN): str,
+        vol.Optional(CONF_PIN, default=DEFAULT_PIN): PIN_SELECTOR,
         vol.Required(CONF_DISABLE_TLS_VERIFICATION, default=False): bool,
     }
 )
@@ -72,7 +82,7 @@ OPTIONS_SCHEMA = vol.Schema(
             CONF_SCAN_INTERVAL,
             default=DEFAULT_SCAN_INTERVAL,
         ): vol.All(vol.Coerce(int), vol.Range(min=1, max=999)),
-        vol.Optional(CONF_PIN, default=DEFAULT_PIN): str,
+        vol.Optional(CONF_PIN, default=DEFAULT_PIN): PIN_SELECTOR,
         vol.Required(
             CONF_CHARGING_REFRESH_INTERVAL,
             default=DEFAULT_CHARGING_REFRESH_INTERVAL,
@@ -88,7 +98,7 @@ SSDP_OPTIONS_SCHEMA = vol.Schema(
             CONF_SCAN_INTERVAL,
             default=DEFAULT_SCAN_INTERVAL,
         ): vol.All(vol.Coerce(int), vol.Range(min=1, max=999)),
-        vol.Optional(CONF_PIN, default=DEFAULT_PIN): str,
+        vol.Optional(CONF_PIN, default=DEFAULT_PIN): PIN_SELECTOR,
         vol.Required(CONF_ADD_COMMAND_ENTITIES): bool,
     }
 )
@@ -189,7 +199,7 @@ def ssdp_enroll_schema(pin: str) -> vol.Schema:
     return vol.Schema(
         {
             vol.Required(CONF_SMS_CODE): str,
-            vol.Required(CONF_PIN, default=pin): str,
+            vol.Required(CONF_PIN, default=pin): PIN_SELECTOR,
         }
     )
 
