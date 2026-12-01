@@ -4,9 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.auth.const import GROUP_ID_READ_ONLY, GROUP_ID_USER
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+    UnknownUser,
+)
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 from py_uconnect import CommandTimeoutError, PinAuthenticationError, hvac_params
 from py_uconnect.command import (
@@ -101,6 +107,67 @@ async def test_command_variants(
     await call(hass, service, EV_VIN)
 
     fake_client.command_verify.assert_awaited_once_with(EV_VIN, command, None)
+
+
+async def test_command_by_user(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, fake_client: FakeClient
+) -> None:
+    # Like for the actions of entities: a user needs to be allowed to control
+    # the entities of the vehicle, reading their states is not enough
+    data = {"device_id": device_id(hass, EV_VIN)}
+
+    # The first user is the owner, allowed everything
+    await hass.auth.async_create_user("owner")
+    reader = await hass.auth.async_create_user("r", group_ids=[GROUP_ID_READ_ONLY])
+    for service in ("doors_unlock", "update"):
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call(
+                DOMAIN, service, data, blocking=True, context=Context(user_id=reader.id)
+            )
+
+    with pytest.raises(UnknownUser):
+        await hass.services.async_call(
+            DOMAIN, "doors_unlock", data, blocking=True, context=Context(user_id="x")
+        )
+
+    fake_client.command_verify.assert_not_awaited()
+
+    user = await hass.auth.async_create_user("u", group_ids=[GROUP_ID_USER])
+    await hass.services.async_call(
+        DOMAIN, "doors_lock", data, blocking=True, context=Context(user_id=user.id)
+    )
+
+    fake_client.command_verify.assert_awaited_once_with(
+        EV_VIN, COMMAND_DOORS_LOCK, None
+    )
+
+
+async def test_command_by_user_on_vehicle_without_entities(
+    hass: HomeAssistant, setup_integration: MockConfigEntry, fake_client: FakeClient
+) -> None:
+    # Like a vehicle added to the account after the setup
+    device = device_id(hass, EV_VIN)
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_device(registry, device):
+        registry.async_remove(entity.entity_id)
+    data = {"device_id": device}
+
+    owner = await hass.auth.async_create_user("owner")
+    user = await hass.auth.async_create_user("u", group_ids=[GROUP_ID_USER])
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN, "doors_lock", data, blocking=True, context=Context(user_id=user.id)
+        )
+
+    fake_client.command_verify.assert_not_awaited()
+
+    await hass.services.async_call(
+        DOMAIN, "doors_lock", data, blocking=True, context=Context(user_id=owner.id)
+    )
+
+    fake_client.command_verify.assert_awaited_once_with(
+        EV_VIN, COMMAND_DOORS_LOCK, None
+    )
 
 
 async def test_command_not_supported_by_vehicle(

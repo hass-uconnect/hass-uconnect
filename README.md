@@ -71,6 +71,7 @@ cloud, see [Stellantis 2.0 Apps](#stellantis-20-apps-ssdp).
   - `Send Destination`: Sends a destination (`latitude`, `longitude` and an optional `name`) to the vehicle navigation system
   - `Comfort On/Off`: Another alternative to the above HVAC commands (depends on make/model)
   - `Update`: Asks the integration to update the data from the API immediately
+- A Home Assistant user can only run these actions on a vehicle if allowed to control its entities, like for the entities themselves, and only administrators on a vehicle that has no entities yet. Calls without a user, like those of automations, are not restricted, and a script started by a user is checked for that user
 
 ## Stellantis 2.0 Apps (SSDP)
 
