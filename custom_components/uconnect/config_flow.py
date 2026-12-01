@@ -527,9 +527,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     data[CONF_SSDP_STATE] = ssdp_state_with_token(
                         entry.data.get(CONF_SSDP_STATE), token
                     ).to_dict()
-                    return self.async_update_reload_and_abort(entry, data=data)
+                    return self._async_reauth_done(entry, data)
             elif not (errors := await async_try_login(self.hass, data)):
-                return self.async_update_reload_and_abort(entry, data=data)
+                return self._async_reauth_done(entry, data)
 
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -540,6 +540,19 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "brand": BRANDS[entry.data[CONF_BRAND_REGION]],
             },
         )
+
+    def _async_reauth_done(
+        self, entry: ConfigEntry, data: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Save the new login and reload the entry.
+
+        Not with async_update_reload_and_abort: Home Assistant deprecates it
+        for an entry with an update listener, which a loaded entry has.
+        """
+
+        self.hass.config_entries.async_update_entry(entry, data=data)
+        self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason="reauth_successful")
 
 
 def ssdp_state_with_token(old: dict[str, Any] | None, token: Token) -> State:
