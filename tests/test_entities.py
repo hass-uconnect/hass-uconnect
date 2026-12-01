@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 import hashlib
 import io
@@ -12,7 +13,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from PIL import Image
@@ -157,6 +158,66 @@ async def test_device_tracker(
 
     assert tracker.attributes["latitude"] == 45.0703
     assert tracker.attributes["longitude"] == 7.6869
+
+
+async def test_device_tracker_picture(
+    hass: HomeAssistant, setup_integration: MockConfigEntry
+) -> None:
+    # Right from the first setup, not only once the images are in the registry
+    for vin in (EV_VIN, ICE_VIN):
+        tracker = hass.states.get(entity_id(hass, "device_tracker", vin, "location"))
+        marker = entity_id(hass, "image", vin, "marker")
+
+        assert tracker.attributes["entity_picture"].startswith(
+            f"/api/image_proxy/{marker}?token="
+        )
+
+
+async def test_platforms_do_not_wait_for_the_image(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_client: FakeClient
+) -> None:
+    # Looking a picture up can be slow, only the tracker shows it
+    looked_up = asyncio.Event()
+    release = asyncio.Event()
+    answer = fake_client.api.get_vehicle_image.return_value
+
+    async def get_vehicle_image(vin: str) -> dict[str, Any]:
+        looked_up.set()
+        await release.wait()
+        return answer
+
+    fake_client.api.get_vehicle_image.side_effect = get_vehicle_image
+    registry = er.async_get(hass)
+    sensor_added = asyncio.Event()
+
+    @callback
+    def registry_updated(event: Event) -> None:
+        if registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{DOMAIN}_{ICE_VIN}_odometer"
+        ):
+            sensor_added.set()
+
+    unsub = hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, registry_updated)
+    setup = hass.async_create_task(
+        hass.config_entries.async_setup(config_entry.entry_id)
+    )
+
+    try:
+        async with asyncio.timeout(5):
+            await looked_up.wait()
+            await sensor_added.wait()
+    finally:
+        unsub()
+        release.set()
+    assert await setup
+    await hass.async_block_till_done()
+
+    tracker = hass.states.get(entity_id(hass, "device_tracker", ICE_VIN, "location"))
+    assert tracker.attributes["entity_picture"].startswith(
+        f"/api/image_proxy/{entity_id(hass, 'image', ICE_VIN, 'marker')}?token="
+    )
+
+    await hass.config_entries.async_unload(config_entry.entry_id)
 
 
 async def test_switch_states(
