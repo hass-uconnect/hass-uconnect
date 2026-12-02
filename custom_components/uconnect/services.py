@@ -6,10 +6,19 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.const import ATTR_DEVICE_ID, UnitOfTemperature
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.exceptions import (
+    ServiceValidationError,
+    Unauthorized,
+    UnknownUser,
+)
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from py_uconnect import TemperatureUnit, Vehicle, hvac_params
 from py_uconnect.command import (
     COMMAND_CABIN_VENTILATION,
@@ -297,8 +306,52 @@ def async_unload_services(hass: HomeAssistant) -> None:
             hass.services.async_remove(DOMAIN, name)
 
 
+async def _async_check_user(
+    hass: HomeAssistant, call: ServiceCall, entry_id: str, vin: str
+) -> None:
+    """Refuse the users who may not control the entities of the vehicle.
+
+    Home Assistant checks this for the actions of entities, not for these: a
+    user who may only read states could otherwise unlock the doors. Calls
+    without a user, like those of automations, and administrators are
+    allowed. A script runs with the user who started it.
+    """
+
+    if call.context.user_id is None:
+        return
+
+    user = await hass.auth.async_get_user(call.context.user_id)
+    if user is None:
+        raise UnknownUser(context=call.context, permission=POLICY_CONTROL)
+    if user.is_admin:
+        return
+
+    registry = er.async_get(hass)
+    checked = False
+    for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry_id):
+        if (DOMAIN, vin) not in device.identifiers:
+            continue
+
+        for entity in er.async_entries_for_device(
+            registry, device.id, include_disabled_entities=True
+        ):
+            if not user.permissions.check_entity(entity.entity_id, POLICY_CONTROL):
+                raise Unauthorized(
+                    context=call.context,
+                    entity_id=entity.entity_id,
+                    permission=POLICY_CONTROL,
+                )
+            checked = True
+
+    # A vehicle without entities yet, like one added to the account after the
+    # setup: nothing says the user may control it
+    if not checked:
+        raise Unauthorized(context=call.context, permission=POLICY_CONTROL)
+
+
 async def _async_handle_service(hass: HomeAssistant, call: ServiceCall) -> None:
     coordinator, vin = _resolve_target(hass, call)
+    await _async_check_user(hass, call, coordinator.config_entry.entry_id, vin)
 
     if isinstance(coordinator, SsdpDataUpdateCoordinator):
         await _async_handle_ssdp_service(hass, coordinator, vin, call)

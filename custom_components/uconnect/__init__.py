@@ -112,7 +112,14 @@ async def async_setup_entry(
 
     config_entry.runtime_data = coordinator
     await async_setup_frontend_cards(hass)
-    await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
+    # The tracker last: it looks up the entity of the picture it shows on maps
+    # when it is added. The others do not wait for the pictures
+    await hass.config_entries.async_forward_entry_setups(
+        config_entry, [p for p in PLATFORMS if p is not Platform.DEVICE_TRACKER]
+    )
+    await hass.config_entries.async_forward_entry_setups(
+        config_entry, [Platform.DEVICE_TRACKER]
+    )
     async_setup_services(hass)
 
     config_entry.async_on_unload(

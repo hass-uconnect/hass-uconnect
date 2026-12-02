@@ -213,6 +213,31 @@ async def test_command_entities_disabled(
     await hass.config_entries.async_unload(config_entry.entry_id)
 
 
+async def test_command_entities_option_is_applied(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_client: FakeClient
+) -> None:
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, "add_command_entities": False}
+    )
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    lock = ("lock", f"{DOMAIN}_{EV_VIN}_lock_doors")
+    assert lock not in registered(hass, config_entry)
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {**config_entry.options, "scan_interval": 10, "add_command_entities": True},
+    )
+    await hass.async_block_till_done()
+
+    # The entry was reloaded: the entities are there, the options applied
+    assert lock in registered(hass, config_entry)
+    assert config_entry.runtime_data.update_interval.total_seconds() == 600
+
+    await hass.config_entries.async_unload(config_entry.entry_id)
+
+
 async def test_unload(hass: HomeAssistant, setup_integration: MockConfigEntry) -> None:
     assert hass.services.has_service(DOMAIN, "update")
 

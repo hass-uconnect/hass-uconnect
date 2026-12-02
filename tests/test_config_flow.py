@@ -14,10 +14,18 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.selector import TextSelector, TextSelectorType
 from py_uconnect import AuthenticationError, UconnectConnectionError
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+import voluptuous as vol
 
+from custom_components.uconnect.config_flow import (
+    OPTIONS_SCHEMA,
+    SSDP_OPTIONS_SCHEMA,
+    STEP_USER_DATA_SCHEMA,
+    ssdp_enroll_schema,
+)
 from custom_components.uconnect.const import (
     CONF_ADD_COMMAND_ENTITIES,
     CONF_BRAND_REGION,
@@ -43,6 +51,22 @@ def mock_api() -> Iterator[MagicMock]:
     api.return_value.login = AsyncMock()
     with patch("custom_components.uconnect.config_flow.API", api):
         yield api
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        STEP_USER_DATA_SCHEMA,
+        OPTIONS_SCHEMA,
+        SSDP_OPTIONS_SCHEMA,
+        ssdp_enroll_schema("1234"),
+    ],
+)
+def test_pin_is_not_shown_in_clear(schema: vol.Schema) -> None:
+    field = schema.schema[CONF_PIN]
+
+    assert isinstance(field, TextSelector)
+    assert field.config["type"] == TextSelectorType.PASSWORD
 
 
 async def test_user_flow(hass: HomeAssistant, mock_api: MagicMock) -> None:

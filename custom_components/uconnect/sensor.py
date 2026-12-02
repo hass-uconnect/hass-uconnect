@@ -233,7 +233,6 @@ SENSOR_DESCRIPTIONS: Final[tuple[UconnectSensorEntityDescription, ...]] = (
         key="battery_state_of_charge",
         translation_key="battery_state_of_charge",
         icon="mdi:battery",
-        suggested_display_precision=0,
     ),
     UconnectSensorEntityDescription(
         key="time_to_fully_charge_l1",
@@ -328,6 +327,9 @@ class UconnectSensor(SensorEntity, UconnectEntity):
         self._attr_icon = self._description.icon
         self._attr_state_class = self._description.state_class
         self._attr_device_class = self._description.device_class
+        self._attr_suggested_display_precision = (
+            self._description.suggested_display_precision
+        )
 
     @property
     def native_value(self):

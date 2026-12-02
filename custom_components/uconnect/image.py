@@ -6,9 +6,10 @@ import hashlib
 import io
 import logging
 from pathlib import Path
+import threading
 
 import aiohttp
-from homeassistant.components.image import ImageEntity
+from homeassistant.components.image import DEFAULT_CONTENT_TYPE, ImageEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -39,6 +40,16 @@ BROWSER_HEADERS = {
 }
 FETCH_HEADERS: tuple[dict[str, str], ...] = (BROWSER_HEADERS, {})
 
+# The pictures are a few hundred kilobytes. Larger ones are refused rather
+# than held in memory: the URL and what it serves are not under our control
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+# A small file can unpack to a huge picture, this many pixels are decoded
+MAX_IMAGE_PIXELS = 16_000_000
+# Pillow reads more formats than the CDNs serve, EPS among them, which it
+# hands to Ghostscript. AVIF last: a Pillow without it raises KeyError once
+# it gets to that name
+MARKER_FORMATS = ("PNG", "JPEG", "WEBP", "GIF", "AVIF")
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -54,6 +65,13 @@ async def async_setup_entry(
 
     entities = []
     for vehicle in coordinator.client.vehicles.values():
+        # The cache files are named after the VIN, which comes from the API:
+        # it must not be able to name a file elsewhere
+        vin = vehicle.vin
+        if not isinstance(vin, str) or not (vin.isascii() and vin.isalnum()):
+            _LOGGER.warning("No image for a vehicle with an unexpected VIN")
+            continue
+
         image_url = vehicle.image_url or await _async_fetch_image_url(
             coordinator, vehicle.vin
         )
@@ -92,6 +110,18 @@ async def _async_fetch_image_url(
     return None
 
 
+# The types a picture is served with as it came, others get the default one.
+# An SVG can hold script, which would run on Home Assistant's origin when the
+# picture is opened
+RASTER_TYPES = frozenset(
+    {"image/avif", "image/gif", "image/jpeg", "image/png", "image/webp"}
+)
+
+# The photo and the marker of a vehicle share its cache files, from executor
+# jobs that can run at once: the files are only used with the VIN's lock held
+CACHE_LOCKS: dict[str, threading.Lock] = {}
+
+
 class UconnectVehicleImage(UconnectEntity, ImageEntity):
     """Representation of a Uconnect vehicle image."""
 
@@ -112,14 +142,21 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
         cache_dir = Path(hass.config.path(CACHE_DIR))
         self._cache_path = cache_dir / f"{vehicle.vin}.img"
         self._url_path = cache_dir / f"{vehicle.vin}.url"
+        self._cache_lock = CACHE_LOCKS.setdefault(vehicle.vin, threading.Lock())
         self._cached_url: str | None = None
+        # The cached picture is fetched again once, to learn its type
+        self._refetch = False
 
     async def async_added_to_hass(self) -> None:
         """Restore cached image state on startup."""
         await super().async_added_to_hass()
-        cached_url = await self.hass.async_add_executor_job(self._read_cached_url)
+        cached_url, content_type = await self.hass.async_add_executor_job(
+            self._read_cached_url
+        )
         if cached_url and cached_url == self._image_url:
             self._cached_url = cached_url
+            # Earlier versions did not keep the type
+            self._refetch = not content_type
         self._attr_image_last_updated = dt_util.utcnow()
 
     @callback
@@ -137,23 +174,33 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
             return None
 
         # Serve from disk cache if URL matches
-        if url == self._cached_url:
-            data = await self.hass.async_add_executor_job(self._read_cache)
-            if data is not None:
-                return data
+        if url == self._cached_url and not self._refetch:
+            cached = await self.hass.async_add_executor_job(self._read_cache_with_type)
+            if cached is not None:
+                return self._serve(*cached)
 
-        # Download and cache
-        data = await self._fetch_image(url)
-        if data is not None:
-            await self.hass.async_add_executor_job(self._write_cache, data, url)
+        # Download and cache. Tried once for a picture cached without its
+        # type: if it fails, the cache is served as before
+        self._refetch = False
+        fetched = await self._fetch_image(url)
+        if fetched is not None:
+            await self.hass.async_add_executor_job(self._write_cache, *fetched, url)
             self._cached_url = url
-            return data
+            return self._serve(*fetched)
 
         # Fall back to stale cache on download failure
-        return await self.hass.async_add_executor_job(self._read_cache)
+        cached = await self.hass.async_add_executor_job(self._read_cache_with_type)
+        return self._serve(*cached) if cached is not None else None
 
-    async def _fetch_image(self, url: str) -> bytes | None:
-        """Download image from URL."""
+    def _serve(self, data: bytes, content_type: str) -> bytes:
+        """The picture, served with the type it came with if it is a known one."""
+        self._attr_content_type = (
+            content_type if content_type in RASTER_TYPES else DEFAULT_CONTENT_TYPE
+        )
+        return data
+
+    async def _fetch_image(self, url: str) -> tuple[bytes, str] | None:
+        """Download image from URL, with its content type."""
         try:
             session = async_get_clientsession(self.hass)
             for headers in FETCH_HEADERS:
@@ -171,11 +218,15 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
                             "Failed to fetch vehicle image: HTTP %s", resp.status
                         )
                         return None
-                    data = await resp.read()
+                    data = await self._read_limited(resp)
+                    if data is None:
+                        _LOGGER.warning(
+                            "Vehicle image larger than %d bytes, not fetched",
+                            MAX_IMAGE_BYTES,
+                        )
+                        return None
                     # Missing headers are reported as application/octet-stream
-                    if resp.content_type.startswith("image/"):
-                        self._attr_content_type = resp.content_type
-                    return data
+                    return data, resp.content_type
         except Exception:
             _LOGGER.exception("Error fetching vehicle image")
             return None
@@ -183,23 +234,55 @@ class UconnectVehicleImage(UconnectEntity, ImageEntity):
         _LOGGER.warning("Failed to fetch vehicle image: HTTP 403")
         return None
 
+    @staticmethod
+    async def _read_limited(resp: aiohttp.ClientResponse) -> bytes | None:
+        """Read the body, None if it is larger than MAX_IMAGE_BYTES."""
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in resp.content.iter_chunked(64 * 1024):
+            size += len(chunk)
+            if size > MAX_IMAGE_BYTES:
+                return None
+            chunks.append(chunk)
+        return b"".join(chunks)
+
     def _read_cache(self) -> bytes | None:
-        """Read cached image from disk."""
-        if self._cache_path.is_file():
-            return self._cache_path.read_bytes()
-        return None
+        """Read cached image from disk, None if it is larger than
+        MAX_IMAGE_BYTES: earlier versions kept a picture of any size."""
+        if not self._cache_path.is_file():
+            return None
+        with self._cache_path.open("rb") as f:
+            data = f.read(MAX_IMAGE_BYTES + 1)
+        return data if len(data) <= MAX_IMAGE_BYTES else None
 
-    def _read_cached_url(self) -> str | None:
-        """Read the URL of the cached image."""
-        if self._url_path.is_file():
-            return self._url_path.read_text().strip()
-        return None
+    def _read_cache_with_type(self) -> tuple[bytes, str] | None:
+        """Read cached image and its content type."""
+        with self._cache_lock:
+            data = self._read_cache()
+            return None if data is None else (data, self._read_url_file()[1])
 
-    def _write_cache(self, data: bytes, url: str) -> None:
-        """Write image and its source URL to disk."""
-        self._cache_path.parent.mkdir(parents=True, exist_ok=True)
-        self._cache_path.write_bytes(data)
-        self._url_path.write_text(url)
+    def _read_cached_url(self) -> tuple[str, str]:
+        """Read the URL of the cached image and its content type."""
+        with self._cache_lock:
+            return self._read_url_file()
+
+    def _read_url_file(self) -> tuple[str, str]:
+        """Read the URL file. The cache lock must be held.
+
+        The type is on a second line, which the files of earlier versions do
+        not have.
+        """
+        if not self._url_path.is_file():
+            return "", ""
+        url, _, content_type = self._url_path.read_text().strip().partition("\n")
+        return url, content_type
+
+    def _write_cache(self, data: bytes, content_type: str, url: str) -> None:
+        """Write image, its source URL and its content type to disk."""
+        with self._cache_lock:
+            self._cache_path.parent.mkdir(parents=True, exist_ok=True)
+            self._cache_path.write_bytes(data)
+            self._url_path.write_text(f"{url}\n{content_type}")
 
 
 # Size of the square marker picture, in pixels
@@ -215,7 +298,9 @@ def square_marker(data: bytes) -> bytes:
     front and back. The car is cut to its outline, then set on a transparent
     square, wheels at the bottom so it stands right above the marker's tip.
     """
-    with Image.open(io.BytesIO(data)) as source:
+    with Image.open(io.BytesIO(data), formats=MARKER_FORMATS) as source:
+        if source.width * source.height > MAX_IMAGE_PIXELS:
+            raise ValueError(f"picture of {source.width} x {source.height} pixels")
         img = source.convert("RGBA")
     bbox = (
         img.getchannel("A")
@@ -224,10 +309,12 @@ def square_marker(data: bytes) -> bytes:
     )
     if bbox:
         img = img.crop(bbox)
+    # Before the square is made: its side is the car's longest, a thin
+    # picture within the pixel limit would still make a huge one
+    img.thumbnail((MARKER_SIZE, MARKER_SIZE), Image.Resampling.LANCZOS)
     side = max(img.size)
     canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
     canvas.alpha_composite(img, ((side - img.width) // 2, side - img.height))
-    canvas.thumbnail((MARKER_SIZE, MARKER_SIZE), Image.Resampling.LANCZOS)
     out = io.BytesIO()
     canvas.save(out, "PNG", optimize=True)
     return out.getvalue()
@@ -264,7 +351,8 @@ class UconnectMarkerImage(UconnectVehicleImage):
         if self._marker is None or self._marker[0] != digest:
             try:
                 marker = await self.hass.async_add_executor_job(square_marker, data)
-            except OSError as err:
+            except Exception as err:
+                # Pillow raises errors of many kinds on a picture it cannot read
                 _LOGGER.warning("Cannot make the map marker picture: %s", err)
                 return None
             self._marker = (digest, marker)

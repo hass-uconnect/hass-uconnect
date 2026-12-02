@@ -726,6 +726,34 @@ async def test_auth_error_after_setup_starts_reauth(
     assert flow["context"]["source"] == "reauth"
 
 
+async def test_reauth_of_a_loaded_entry(
+    hass: HomeAssistant,
+    setup_ssdp_integration: MockConfigEntry,
+    ssdp_client: FakeSsdpClientFactory,
+    login: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entry = setup_ssdp_integration
+    ssdp_client.last.refresh.side_effect = AuthenticationError("password changed")
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    clients = len(ssdp_client.instances)
+
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {CONF_PASSWORD: "new-secret"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reauth_successful"
+    # Reloaded once, with the new password
+    assert entry.state is ConfigEntryState.LOADED
+    assert len(ssdp_client.instances) == clients + 1
+    assert ssdp_client.last.kwargs["password"] == "new-secret"
+    # Home Assistant reports the entries reloaded behind their update listener
+    assert "update listener" not in caplog.text
+
+
 async def test_errors_after_setup_keep_data(
     hass: HomeAssistant,
     setup_ssdp_integration: MockConfigEntry,

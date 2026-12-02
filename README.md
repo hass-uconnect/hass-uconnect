@@ -71,6 +71,7 @@ cloud, see [Stellantis 2.0 Apps](#stellantis-20-apps-ssdp).
   - `Send Destination`: Sends a destination (`latitude`, `longitude` and an optional `name`) to the vehicle navigation system
   - `Comfort On/Off`: Another alternative to the above HVAC commands (depends on make/model)
   - `Update`: Asks the integration to update the data from the API immediately
+- A Home Assistant user can only run these actions on a vehicle if allowed to control its entities, like for the entities themselves, and only administrators on a vehicle that has no entities yet. Calls without a user, like those of automations, are not restricted, and a script started by a user is checked for that user
 
 ## Stellantis 2.0 Apps (SSDP)
 
@@ -165,7 +166,7 @@ The options are:
 - **Scan Interval (min)**: how often the integration polls the API, 5 minutes by default
 - **Pin**: needed to issue remote commands, set it here if it was left empty during setup. A change takes effect straight away, and clearing the field falls back to the PIN given during setup
 - **Deep Refresh While Charging (min, 0 disables, 15 minimum)**: how often to ask an EV to push fresh data while it is charging, 30 minutes by default. Polling alone returns a cached state of charge, so without this the extrapolated battery has nothing to correct itself against. Set it to 0 to only refresh once at the start of a charge. A change takes effect on the charge already under way. Requires a PIN and a vehicle that supports deep refresh. Three failures in a row end the refreshes for that session, since a vehicle that does not answer holds the request open for a minute each time
-- **Add command entities (Button/Lock/Switch)**: create entities for the remote commands instead of using actions only
+- **Add command entities (Button/Lock/Switch)**: create entities for the remote commands instead of using actions only. A change is applied at once, the integration reloads the entry. The entities of an option switched off stay in Home Assistant as unavailable, delete them from the entity list if you no longer want them
 
 ## Built-in Vehicle Card
 

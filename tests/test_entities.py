@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 import hashlib
 import io
+import os
 from pathlib import Path
+import threading
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from PIL import Image
@@ -118,6 +121,25 @@ async def test_sensors(hass: HomeAssistant, setup_integration: MockConfigEntry) 
     assert maintenance.attributes["total_records"] == 1
 
 
+async def test_sensor_display_precision(
+    hass: HomeAssistant, setup_integration: MockConfigEntry
+) -> None:
+    registry = er.async_get(hass)
+
+    def precision(key: str) -> int | None:
+        entry = registry.async_get(entity_id(hass, "sensor", EV_VIN, key))
+        return entry.options.get("sensor", {}).get("suggested_display_precision")
+
+    # Tenths of a volt tell a weak 12 V battery from a good one
+    assert precision("battery_voltage") == 1
+    assert precision("distance_to_empty") == 0
+    assert precision("state_of_charge") == 0
+    assert precision("odometer") == 2
+    # Not a number
+    assert state(hass, "sensor", EV_VIN, "battery_state_of_charge") == "NORMAL"
+    assert precision("battery_state_of_charge") is None
+
+
 async def test_charge_schedule_sensor(
     hass: HomeAssistant, setup_integration: MockConfigEntry
 ) -> None:
@@ -137,6 +159,66 @@ async def test_device_tracker(
 
     assert tracker.attributes["latitude"] == 45.0703
     assert tracker.attributes["longitude"] == 7.6869
+
+
+async def test_device_tracker_picture(
+    hass: HomeAssistant, setup_integration: MockConfigEntry
+) -> None:
+    # Right from the first setup, not only once the images are in the registry
+    for vin in (EV_VIN, ICE_VIN):
+        tracker = hass.states.get(entity_id(hass, "device_tracker", vin, "location"))
+        marker = entity_id(hass, "image", vin, "marker")
+
+        assert tracker.attributes["entity_picture"].startswith(
+            f"/api/image_proxy/{marker}?token="
+        )
+
+
+async def test_platforms_do_not_wait_for_the_image(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_client: FakeClient
+) -> None:
+    # Looking a picture up can be slow, only the tracker shows it
+    looked_up = asyncio.Event()
+    release = asyncio.Event()
+    answer = fake_client.api.get_vehicle_image.return_value
+
+    async def get_vehicle_image(vin: str) -> dict[str, Any]:
+        looked_up.set()
+        await release.wait()
+        return answer
+
+    fake_client.api.get_vehicle_image.side_effect = get_vehicle_image
+    registry = er.async_get(hass)
+    sensor_added = asyncio.Event()
+
+    @callback
+    def registry_updated(event: Event) -> None:
+        if registry.async_get_entity_id(
+            "sensor", DOMAIN, f"{DOMAIN}_{ICE_VIN}_odometer"
+        ):
+            sensor_added.set()
+
+    unsub = hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, registry_updated)
+    setup = hass.async_create_task(
+        hass.config_entries.async_setup(config_entry.entry_id)
+    )
+
+    try:
+        async with asyncio.timeout(5):
+            await looked_up.wait()
+            await sensor_added.wait()
+    finally:
+        unsub()
+        release.set()
+    assert await setup
+    await hass.async_block_till_done()
+
+    tracker = hass.states.get(entity_id(hass, "device_tracker", ICE_VIN, "location"))
+    assert tracker.attributes["entity_picture"].startswith(
+        f"/api/image_proxy/{entity_id(hass, 'image', ICE_VIN, 'marker')}?token="
+    )
+
+    await hass.config_entries.async_unload(config_entry.entry_id)
 
 
 async def test_switch_states(
@@ -297,6 +379,30 @@ async def test_images(
     assert hass.states.get(entity_id(hass, "image", ICE_VIN, "image")) is not None
 
 
+async def test_no_image_for_unsafe_vin(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_client: FakeClient
+) -> None:
+    # The VIN names the cache files of the image
+    vin = "../../www/jeep"
+    item = next(x for x in fake_client.list_items if x["vin"] == ICE_VIN)
+    item["vin"] = vin
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    for key in ("image", "marker"):
+        assert (
+            registry.async_get_entity_id("image", DOMAIN, f"{DOMAIN}_{vin}_{key}")
+            is None
+        )
+        assert entity_id(hass, "image", EV_VIN, key)
+    fake_client.api.get_vehicle_image.assert_not_awaited()
+    assert registry.async_get_entity_id("sensor", DOMAIN, f"{DOMAIN}_{vin}_odometer")
+
+    await hass.config_entries.async_unload(config_entry.entry_id)
+
+
 @pytest.fixture
 def image_cache(tmp_path: Path) -> Iterator[None]:
     """Keep the downloaded images out of the shared test config directory"""
@@ -346,6 +452,210 @@ async def test_image_user_agent_fallback(
     assert "User-Agent" not in second
 
 
+@pytest.mark.parametrize(
+    ("url_file", "content_type"),
+    [
+        (f"{IMAGE_URL}\nimage/png", "image/png"),
+        (f"{IMAGE_URL}\nimage/svg+xml", "image/jpeg"),
+    ],
+)
+async def test_image_from_cache(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    fake_client: FakeClient,
+    hass_client: ClientSessionGenerator,
+    url_file: str,
+    content_type: str,
+) -> None:
+    (tmp_path / f"{ICE_VIN}.img").write_bytes(PNG)
+    (tmp_path / f"{ICE_VIN}.url").write_text(url_file)
+
+    with patch("custom_components.uconnect.image.CACHE_DIR", str(tmp_path)):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+        assert await _get_image(hass, hass_client) == (200, content_type, PNG)
+        assert aioclient_mock.call_count == 0
+
+        await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+@pytest.mark.parametrize("fetched", [True, False])
+async def test_image_cached_without_type(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    fake_client: FakeClient,
+    hass_client: ClientSessionGenerator,
+    fetched: bool,
+) -> None:
+    # Written by a version that did not keep the type: fetched again once
+    (tmp_path / f"{ICE_VIN}.img").write_bytes(PNG)
+    (tmp_path / f"{ICE_VIN}.url").write_text(IMAGE_URL)
+    if fetched:
+        aioclient_mock.get(
+            IMAGE_URL, content=b"NEW", headers={"Content-Type": "image/png"}
+        )
+    else:
+        aioclient_mock.get(IMAGE_URL, status=500)
+    served = (200, "image/png", b"NEW") if fetched else (200, "image/jpeg", PNG)
+
+    with patch("custom_components.uconnect.image.CACHE_DIR", str(tmp_path)):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+        assert await _get_image(hass, hass_client) == served
+        # Not tried again, from the cache
+        assert await _get_image(hass, hass_client) == served
+        assert aioclient_mock.call_count == 1
+
+        await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    ("sent", "served"),
+    [
+        ("image/png", "image/png"),
+        # It can hold script, run on Home Assistant's origin
+        ("image/svg+xml", "image/jpeg"),
+    ],
+)
+async def test_image_cache_keeps_the_content_type(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    fake_client: FakeClient,
+    hass_client: ClientSessionGenerator,
+    sent: str,
+    served: str,
+) -> None:
+    aioclient_mock.get(IMAGE_URL, content=PNG, headers={"Content-Type": sent})
+
+    with patch("custom_components.uconnect.image.CACHE_DIR", str(tmp_path)):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+        assert await _get_image(hass, hass_client) == (200, served, PNG)
+
+        # As after a restart
+        await hass.config_entries.async_reload(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+        assert await _get_image(hass, hass_client) == (200, served, PNG)
+        assert aioclient_mock.call_count == 1
+
+        await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+async def test_image_url_changed(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    fake_client: FakeClient,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    (tmp_path / f"{ICE_VIN}.img").write_bytes(PNG)
+    (tmp_path / f"{ICE_VIN}.url").write_text("https://old.example/car\nimage/png")
+    aioclient_mock.get(IMAGE_URL, status=500)
+
+    with patch("custom_components.uconnect.image.CACHE_DIR", str(tmp_path)):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+        # The new picture cannot be fetched: the old one, with its type
+        assert await _get_image(hass, hass_client) == (200, "image/png", PNG)
+
+        # The new picture does not get the type of the old one
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(
+            IMAGE_URL,
+            content=b"NEW",
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        assert await _get_image(hass, hass_client) == (200, "image/jpeg", b"NEW")
+
+        await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+async def test_image_fallback_after_the_marker_fetched(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    fake_client: FakeClient,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    # Both write the same files
+    (tmp_path / f"{ICE_VIN}.img").write_bytes(b"GIF89a")
+    (tmp_path / f"{ICE_VIN}.url").write_text("https://old.example/car\nimage/gif")
+    out = io.BytesIO()
+    Image.new("RGBA", (60, 34)).save(out, "PNG")
+    png = out.getvalue()
+    aioclient_mock.get(IMAGE_URL, content=png, headers={"Content-Type": "image/png"})
+
+    with patch("custom_components.uconnect.image.CACHE_DIR", str(tmp_path)):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+        marker = hass.states.get(entity_id(hass, "image", ICE_VIN, "marker"))
+        client = await hass_client()
+        resp = await client.get(marker.attributes["entity_picture"])
+        assert resp.status == 200
+
+        aioclient_mock.clear_requests()
+        aioclient_mock.get(IMAGE_URL, status=500)
+        assert await _get_image(hass, hass_client) == (200, "image/png", png)
+
+        await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+async def test_image_cache_read_waits_for_a_write(
+    hass: HomeAssistant, image_cache: None, setup_integration: MockConfigEntry
+) -> None:
+    # The photo and the marker use the same files from executor jobs that can
+    # run at once: the new picture is not read with the type of the old one
+    images = hass.data["image"]
+    photo = images.get_entity(entity_id(hass, "image", ICE_VIN, "image"))
+    marker = images.get_entity(entity_id(hass, "image", ICE_VIN, "marker"))
+    await hass.async_add_executor_job(photo._write_cache, PNG, "image/png", IMAGE_URL)
+
+    writing = threading.Event()
+    release = threading.Event()
+
+    class SlowPath(Path):
+        def write_text(self, *args: Any, **kwargs: Any) -> int:
+            writing.set()
+            release.wait(5)
+            return super().write_text(*args, **kwargs)
+
+    # The picture is written, the type not yet
+    photo._url_path = SlowPath(photo._url_path)
+    read: list[tuple[bytes, str] | None] = []
+    writer = threading.Thread(
+        target=photo._write_cache, args=(b"GIF89a", "image/gif", IMAGE_URL)
+    )
+    reader = threading.Thread(
+        target=lambda: read.append(marker._read_cache_with_type())
+    )
+    writer.start()
+    try:
+        assert writing.wait(5)
+        reader.start()
+        reader.join(0.2)
+        assert reader.is_alive()
+    finally:
+        release.set()
+        writer.join()
+        if reader.is_alive():
+            reader.join()
+
+    assert read == [(b"GIF89a", "image/gif")]
+
+
 async def test_image_error_not_retried(
     hass: HomeAssistant,
     image_cache: None,
@@ -359,6 +669,117 @@ async def test_image_error_not_retried(
 
     assert status != 200
     assert aioclient_mock.call_count == 1
+
+
+async def test_image_too_large_not_kept(
+    hass: HomeAssistant,
+    image_cache: None,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    setup_integration: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    aioclient_mock.get(IMAGE_URL, content=PNG, headers={"Content-Type": "image/png"})
+
+    with patch("custom_components.uconnect.image.MAX_IMAGE_BYTES", len(PNG) - 1):
+        status, _, _ = await _get_image(hass, hass_client)
+
+    assert status != 200
+    assert not await hass.async_add_executor_job(os.listdir, tmp_path)
+
+    status, _, body = await _get_image(hass, hass_client)
+
+    assert (status, body) == (200, PNG)
+
+
+async def test_image_cache_too_large_not_read(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+    fake_client: FakeClient,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    # Kept by a version without the limit, and the new one cannot be fetched
+    (tmp_path / f"{ICE_VIN}.img").write_bytes(b"x" * 100)
+    (tmp_path / f"{ICE_VIN}.url").write_text(IMAGE_URL)
+    aioclient_mock.get(IMAGE_URL, status=500)
+
+    with (
+        patch("custom_components.uconnect.image.CACHE_DIR", str(tmp_path)),
+        patch("custom_components.uconnect.image.MAX_IMAGE_BYTES", 99),
+    ):
+        assert await hass.config_entries.async_setup(config_entry.entry_id)
+        await hass.async_block_till_done()
+
+        status, _, _ = await _get_image(hass, hass_client)
+        assert status != 200
+        assert aioclient_mock.call_count == 1
+
+        await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+def test_square_marker_refuses_a_huge_picture() -> None:
+    out = io.BytesIO()
+    Image.new("RGBA", (600, 340)).save(out, "PNG")
+
+    with (
+        patch("custom_components.uconnect.image.MAX_IMAGE_PIXELS", 600 * 340 - 1),
+        pytest.raises(ValueError),
+    ):
+        square_marker(out.getvalue())
+
+
+def test_square_marker_refuses_other_formats() -> None:
+    # Pillow reads EPS too, by running Ghostscript
+    eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\nshowpage\n"
+
+    with (
+        patch("PIL.EpsImagePlugin.Ghostscript") as ghostscript,
+        pytest.raises(OSError),
+    ):
+        square_marker(eps)
+
+    ghostscript.assert_not_called()
+
+
+def test_square_marker_of_a_thin_picture() -> None:
+    # Within the pixel limit, a square as wide as the picture is not: nothing
+    # larger than the picture or the marker is made
+    out = io.BytesIO()
+    Image.new("RGBA", (4100, 2), (200, 150, 150, 255)).save(out, "PNG")
+
+    with patch.object(Image, "new", wraps=Image.new) as new:
+        marker = square_marker(out.getvalue())
+
+    for call in new.call_args_list:
+        width, height = call.args[1] if len(call.args) > 1 else call.kwargs["size"]
+        assert width * height <= max(4100 * 2, 256 * 256)
+    with Image.open(io.BytesIO(marker)) as img:
+        assert img.size == (256, 256)
+
+
+async def test_marker_of_unreadable_picture(
+    hass: HomeAssistant,
+    image_cache: None,
+    aioclient_mock: AiohttpClientMocker,
+    setup_integration: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # More pixels than Pillow accepts at all: not an OSError
+    aioclient_mock.get(IMAGE_URL, content=PNG, headers={"Content-Type": "image/png"})
+    marker = hass.states.get(entity_id(hass, "image", ICE_VIN, "marker"))
+    client = await hass_client()
+
+    with patch(
+        "custom_components.uconnect.image.Image.open",
+        side_effect=Image.DecompressionBombError("too large"),
+    ):
+        resp = await client.get(marker.attributes["entity_picture"])
+
+    assert resp.status != 200
+    assert "Cannot make the map marker picture: too large" in caplog.text
 
 
 async def test_vehicle_card_websocket(
