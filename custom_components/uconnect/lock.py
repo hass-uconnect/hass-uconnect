@@ -93,10 +93,14 @@ class UconnectLock(LockEntity, UconnectEntity):
         self._attr_unique_id = f"{DOMAIN}_{vehicle.vin}_{description.key}"
 
     @property
-    def icon(self):
+    def icon(self) -> str | None:
+        is_locked = self.is_locked
+        if is_locked is None:
+            # Let Home Assistant choose the icon for each requested state.
+            return None
         return (
             self.entity_description.icon_locked
-            if self.is_locked
+            if is_locked
             else self.entity_description.icon_unlocked
         )
 
