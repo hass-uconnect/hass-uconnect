@@ -161,6 +161,11 @@ SENSOR_DESCRIPTIONS: Final[tuple[UconnectBinarySensorEntityDescription, ...]] = 
     UconnectBinarySensorEntityDescription(
         key="charging_fault",
         translation_key="charging_fault",
+        # The vehicle keeps reporting the fault once unplugged: without this,
+        # a second failed attempt would not change the state
+        is_on=lambda x: (
+            None if x.charging_fault is None else x.charging_fault and x.plugged_in
+        ),
         on_icon="mdi:battery-alert",
         off_icon="mdi:battery-check",
         device_class=BinarySensorDeviceClass.PROBLEM,

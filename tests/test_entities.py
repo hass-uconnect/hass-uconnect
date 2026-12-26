@@ -110,6 +110,14 @@ async def test_charging_fault(
     assert state(hass, "binary_sensor", EV_VIN, "charging_fault") == STATE_ON
     assert state(hass, "sensor", EV_VIN, "charging_status") == "CHARGE_FAULT"
 
+    # Unplugged, the vehicle still reports the fault
+    battery["plugInStatus"] = False
+    await config_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    assert state(hass, "binary_sensor", EV_VIN, "charging_fault") == STATE_OFF
+    assert state(hass, "sensor", EV_VIN, "charging_status") == "CHARGE_FAULT"
+
     await hass.config_entries.async_unload(config_entry.entry_id)
 
 
