@@ -150,6 +150,9 @@
             "charging": {
                 "name": "Ładowanie"
             },
+            "charging_fault": {
+                "name": "Błąd ładowania"
+            },
             "wheel_front_left_pressure_warning": {
                 "name": "Ostrzeżenie ciśnienia opony przedniej lewej"
             },

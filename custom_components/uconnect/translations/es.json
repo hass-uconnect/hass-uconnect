@@ -150,6 +150,9 @@
             "charging": {
                 "name": "Cargando"
             },
+            "charging_fault": {
+                "name": "Fallo de carga"
+            },
             "wheel_front_left_pressure_warning": {
                 "name": "Alerta de presión del neumático delantero izquierdo"
             },

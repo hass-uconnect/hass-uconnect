@@ -84,6 +84,7 @@ async def test_binary_sensors(
     assert bs("trunk_locked") == STATE_OFF
     assert bs("hvac_on") == STATE_ON
     assert bs("charging") == STATE_ON
+    assert bs("charging_fault") == STATE_OFF
     assert bs("svla") == STATE_OFF
 
     assert state(hass, "binary_sensor", ICE_VIN, "fuel_low") == STATE_OFF
@@ -91,6 +92,25 @@ async def test_binary_sensors(
         state(hass, "binary_sensor", ICE_VIN, "wheel_rear_left_pressure_warning")
         == STATE_ON
     )
+
+
+async def test_charging_fault(
+    hass: HomeAssistant, config_entry: MockConfigEntry, fake_client: FakeClient
+) -> None:
+    """Plugged in, but the vehicle could not charge"""
+
+    battery = fake_client.info[EV_VIN]["evInfo"]["battery"]
+    battery["chargingStatus"] = "CHARGE_FAULT"
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert state(hass, "binary_sensor", EV_VIN, "plugged_in") == STATE_ON
+    assert state(hass, "binary_sensor", EV_VIN, "charging") == STATE_OFF
+    assert state(hass, "binary_sensor", EV_VIN, "charging_fault") == STATE_ON
+    assert state(hass, "sensor", EV_VIN, "charging_status") == "CHARGE_FAULT"
+
+    await hass.config_entries.async_unload(config_entry.entry_id)
 
 
 async def test_sensors(hass: HomeAssistant, setup_integration: MockConfigEntry) -> None:
@@ -101,6 +121,7 @@ async def test_sensors(hass: HomeAssistant, setup_integration: MockConfigEntry) 
     assert state(hass, "sensor", EV_VIN, "privacy_mode") == "INACTIVE"
     assert state(hass, "sensor", EV_VIN, "state_of_charge") == "63"
     assert state(hass, "sensor", EV_VIN, "charging_level") == "2"
+    assert state(hass, "sensor", EV_VIN, "charging_status") == "CHARGING"
     assert state(hass, "sensor", EV_VIN, "fuel_type") == "E"
     assert state(hass, "sensor", EV_VIN, "timestamp_info") == (
         "2025-02-04T09:10:03+00:00"

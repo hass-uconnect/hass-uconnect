@@ -109,6 +109,11 @@ SENSOR_DESCRIPTIONS: Final[tuple[UconnectSensorEntityDescription, ...]] = (
         icon="mdi:ev-station",
     ),
     UconnectSensorEntityDescription(
+        key="charging_status",
+        translation_key="charging_status",
+        icon="mdi:ev-station",
+    ),
+    UconnectSensorEntityDescription(
         key="battery_voltage",
         translation_key="battery_voltage",
         icon="mdi:car-battery",

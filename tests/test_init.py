@@ -122,8 +122,9 @@ NEW_ENTITIES: dict[str, dict[str, set[str]]] = {
             "window_rear_right_closed",
             "liftgate_locked",
             "hvac_on",
+            "charging_fault",
         },
-        "sensor": {"hvac_temperature", "privacy_mode"},
+        "sensor": {"hvac_temperature", "privacy_mode", "charging_status"},
         # The vehicle has CNOW2 and DEEPREFRESH2, which now enable these
         "switch": {"switch_charging"},
         "button": {"button_charge", "button_deep_refresh"},

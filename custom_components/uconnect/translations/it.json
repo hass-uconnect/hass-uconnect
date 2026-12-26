@@ -150,6 +150,9 @@
             "charging": {
                 "name": "In carica"
             },
+            "charging_fault": {
+                "name": "Errore di ricarica"
+            },
             "wheel_front_left_pressure_warning": {
                 "name": "Avviso pressione pneumatico anteriore sinistro"
             },

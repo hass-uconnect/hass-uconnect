@@ -159,6 +159,13 @@ SENSOR_DESCRIPTIONS: Final[tuple[UconnectBinarySensorEntityDescription, ...]] = 
         device_class=BinarySensorDeviceClass.BATTERY_CHARGING,
     ),
     UconnectBinarySensorEntityDescription(
+        key="charging_fault",
+        translation_key="charging_fault",
+        on_icon="mdi:battery-alert",
+        off_icon="mdi:battery-check",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+    ),
+    UconnectBinarySensorEntityDescription(
         key="wheel_front_left_pressure_warning",
         translation_key="wheel_front_left_pressure_warning",
         on_icon="mdi:car-tire-alert",

@@ -150,6 +150,9 @@
             "charging": {
                 "name": "Charging"
             },
+            "charging_fault": {
+                "name": "Charging Fault"
+            },
             "wheel_front_left_pressure_warning": {
                 "name": "Tire Pressure Front Left Warning"
             },

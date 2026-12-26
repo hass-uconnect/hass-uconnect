@@ -150,6 +150,9 @@
             "charging": {
                 "name": "En charge"
             },
+            "charging_fault": {
+                "name": "Défaut de charge"
+            },
             "wheel_front_left_pressure_warning": {
                 "name": "Alerte pression pneu avant gauche"
             },
