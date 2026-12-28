@@ -1,5 +1,5 @@
 pytest-homeassistant-custom-component==0.13.373
-py-uconnect==1.0.6
+py-uconnect==1.0.9
 py-stellantis-ssdp==0.3.3
 ruff==0.17.1
 # 10.0 dropped a function that pytest-homeassistant-custom-component patches

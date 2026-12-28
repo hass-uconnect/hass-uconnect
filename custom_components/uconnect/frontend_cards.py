@@ -267,6 +267,7 @@ def _build_vehicle_list(hass: HomeAssistant) -> list[dict[str, Any]]:
             ("range_total", "range_total"),
             ("odometer", "odometer"),
             ("charging", "charging"),
+            ("charging_fault", "charging_fault"),
             ("plugged_in", "plugged_in"),
             ("ignition", "ignition_on"),
             ("ev_running", "ev_running"),

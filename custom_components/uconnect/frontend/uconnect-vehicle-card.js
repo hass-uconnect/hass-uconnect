@@ -87,6 +87,7 @@ const STRINGS = {
     action_failed: "The command failed: {error}",
     tile_charging: "Charging",
     tile_waiting: "Waiting",
+    tile_fault: "Charging fault",
     tile_unplugged: "Unplugged",
     tile_locked: "Locked",
     tile_unlocked: "Unlocked",
@@ -183,6 +184,7 @@ const STRINGS = {
     action_failed: "La commande a échoué : {error}",
     tile_charging: "En charge",
     tile_waiting: "En attente",
+    tile_fault: "Défaut de charge",
     tile_unplugged: "Débranchée",
     tile_locked: "Verrouillée",
     tile_unlocked: "Déverrouillée",
@@ -278,6 +280,7 @@ const STRINGS = {
     action_failed: "Der Befehl ist fehlgeschlagen: {error}",
     tile_charging: "Lädt",
     tile_waiting: "Wartet",
+    tile_fault: "Ladefehler",
     tile_unplugged: "Getrennt",
     tile_locked: "Verriegelt",
     tile_unlocked: "Entriegelt",
@@ -374,6 +377,7 @@ const STRINGS = {
     action_failed: "El comando ha fallado: {error}",
     tile_charging: "Cargando",
     tile_waiting: "En espera",
+    tile_fault: "Fallo de carga",
     tile_unplugged: "Desenchufado",
     tile_locked: "Bloqueado",
     tile_unlocked: "Desbloqueado",
@@ -470,6 +474,7 @@ const STRINGS = {
     action_failed: "Il comando non è riuscito: {error}",
     tile_charging: "In carica",
     tile_waiting: "In attesa",
+    tile_fault: "Errore di ricarica",
     tile_unplugged: "Scollegato",
     tile_locked: "Bloccato",
     tile_unlocked: "Sbloccato",
@@ -566,6 +571,7 @@ const STRINGS = {
     action_failed: "De opdracht is mislukt: {error}",
     tile_charging: "Laden",
     tile_waiting: "Wachten",
+    tile_fault: "Laadfout",
     tile_unplugged: "Losgekoppeld",
     tile_locked: "Vergrendeld",
     tile_unlocked: "Ontgrendeld",
@@ -662,6 +668,7 @@ const STRINGS = {
     action_failed: "Polecenie nie powiodło się: {error}",
     tile_charging: "Ładowanie",
     tile_waiting: "Oczekuje",
+    tile_fault: "Błąd ładowania",
     tile_unplugged: "Odłączony",
     tile_locked: "Zablokowane",
     tile_unlocked: "Odblokowane",
@@ -758,6 +765,7 @@ const STRINGS = {
     action_failed: "O comando falhou: {error}",
     tile_charging: "A carregar",
     tile_waiting: "Em espera",
+    tile_fault: "Falha no carregamento",
     tile_unplugged: "Desligado",
     tile_locked: "Trancado",
     tile_unlocked: "Destrancado",
@@ -854,6 +862,7 @@ const STRINGS = {
     action_failed: "O comando falhou: {error}",
     tile_charging: "Carregando",
     tile_waiting: "Em espera",
+    tile_fault: "Falha na recarga",
     tile_unplugged: "Desconectado",
     tile_locked: "Travado",
     tile_unlocked: "Destravado",
@@ -1804,6 +1813,7 @@ class UconnectVehicleCard extends HTMLElement {
 
     const chargingActive = isOnState(read("charging"));
     const pluggedIn = isOnState(read("plugged_in"));
+    const chargingFault = isOnState(read("charging_fault"));
     const chargingEntity = entities.charging || entities.plugged_in || "";
 
     const ignitionOn = isOnState(read("ignition")) || isOnState(read("ev_running"));
@@ -1849,8 +1859,9 @@ class UconnectVehicleCard extends HTMLElement {
         } else if (pluggedIn) {
           const canCharge = commands && has("charge_now");
           tiles.push({
-            entity: chargingEntity, tone: "bad", icon: "mdi:ev-station",
-            label: translate(hass, "tile_waiting"),
+            entity: chargingFault ? entities.charging_fault : chargingEntity, tone: "bad",
+            icon: chargingFault ? "mdi:battery-alert" : "mdi:ev-station",
+            label: translate(hass, chargingFault ? "tile_fault" : "tile_waiting"),
             sub: canCharge ? translate(hass, "charge_now") : socText,
             steps: canCharge ? [step("button.press", "charge_now")] : null,
           });
@@ -2114,8 +2125,9 @@ class UconnectVehicleCard extends HTMLElement {
         {
           icon: "mdi:ev-station",
           label: translate(hass, "charging"),
-          value: translate(hass, chargingActive ? "charging" : pluggedIn ? "plugged_in" : "not_charging"),
-          entity: chargingEntity,
+          value: translate(hass, chargingFault ? "tile_fault" : chargingActive ? "charging" : pluggedIn ? "plugged_in" : "not_charging"),
+          entity: chargingFault ? entities.charging_fault : chargingEntity,
+          alert: chargingFault,
         },
         {
           icon: "mdi:car-tire-alert",

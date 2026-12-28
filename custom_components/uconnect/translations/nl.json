@@ -150,6 +150,9 @@
             "charging": {
                 "name": "Laden"
             },
+            "charging_fault": {
+                "name": "Laadfout"
+            },
             "wheel_front_left_pressure_warning": {
                 "name": "Bandenspanningswaarschuwing linksvoor"
             },
