@@ -31,6 +31,7 @@ DOMAIN: str = "uconnect"
 CONF_BRAND_REGION: str = "brand_region"
 CONF_DISABLE_TLS_VERIFICATION: str = "disable_tls_verification"
 CONF_ADD_COMMAND_ENTITIES: str = "add_command_entities"
+CONF_COMMAND_HISTORY: str = "command_history"
 CONF_CHARGING_REFRESH_INTERVAL: str = "charging_refresh_interval"
 # SSDP entries: tokens and inWebo soft token (stellantis_ssdp.State)
 CONF_SSDP_STATE: str = "ssdp_state"

@@ -83,6 +83,7 @@ class FakeClient:
         }
 
         self.refresh = AsyncMock(side_effect=self._refresh)
+        self.command = AsyncMock(return_value="CID")
         self.command_verify = AsyncMock(return_value=True)
         self.set_charging_level_verify = AsyncMock(return_value=True)
         self.set_charge_schedules_verify = AsyncMock(return_value=True)
@@ -124,6 +125,9 @@ class FakeClient:
             return_value={"items": [{"id": ICE_VIN, "preciseImageURL": IMAGE_URL}]}
         )
         self.api.send_destination = AsyncMock(return_value="CID")
+        self.api.get_vehicle_notifications = AsyncMock(
+            return_value={"notifications": {"items": []}}
+        )
 
     def __call__(self, **kwargs: Any) -> FakeClient:
         """Used as the Client class: returns itself"""

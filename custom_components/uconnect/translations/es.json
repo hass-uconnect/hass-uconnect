@@ -60,7 +60,8 @@
                     "scan_interval": "Intervalo de actualización (min)",
                     "pin": "PIN",
                     "charging_refresh_interval": "Actualización completa durante la carga (min, 0 desactiva, mínimo 15)",
-                    "add_command_entities": "Añadir entidades de comando (botón/cerradura/interruptor)"
+                    "add_command_entities": "Añadir entidades de comando (botón/cerradura/interruptor)",
+                    "command_history": "Historial de comandos remotos (vehículos con arranque remoto)"
                 }
             },
             "ssdp_menu": {
@@ -407,6 +408,20 @@
             },
             "gps_fix_status": {
                 "name": "Estado del fix GPS"
+            },
+            "last_remote_start_result": {
+                "name": "Resultado del último arranque remoto",
+                "state": {
+                    "success": "Correcto",
+                    "failure": "Fallido",
+                    "unconfirmed": "Sin confirmar"
+                }
+            },
+            "last_remote_start_confirmation": {
+                "name": "Última confirmación de arranque remoto"
+            },
+            "last_remote_start_failure_reason": {
+                "name": "Motivo del último fallo de arranque remoto"
             }
         },
         "switch": {
@@ -427,6 +442,20 @@
             },
             "switch_trunk": {
                 "name": "Bloquear maletero"
+            }
+        },
+        "event": {
+            "remote_command": {
+                "name": "Comando remoto",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "success": "Correcto",
+                            "failure": "Fallido",
+                            "unconfirmed": "Sin confirmar"
+                        }
+                    }
+                }
             }
         }
     },

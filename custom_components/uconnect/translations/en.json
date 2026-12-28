@@ -60,7 +60,8 @@
                     "scan_interval": "Scan Interval (min)",
                     "pin": "Pin",
                     "charging_refresh_interval": "Deep Refresh While Charging (min, 0 disables, 15 minimum)",
-                    "add_command_entities": "Add command entities (Button/Lock/Switch)"
+                    "add_command_entities": "Add command entities (Button/Lock/Switch)",
+                    "command_history": "Remote command history (vehicles with remote start)"
                 }
             },
             "ssdp_menu": {
@@ -407,6 +408,20 @@
             },
             "gps_fix_status": {
                 "name": "GPS Fix Status"
+            },
+            "last_remote_start_result": {
+                "name": "Last remote start result",
+                "state": {
+                    "success": "Success",
+                    "failure": "Failure",
+                    "unconfirmed": "Unconfirmed"
+                }
+            },
+            "last_remote_start_confirmation": {
+                "name": "Last remote start confirmation"
+            },
+            "last_remote_start_failure_reason": {
+                "name": "Last remote start failure reason"
             }
         },
         "switch": {
@@ -427,6 +442,20 @@
             },
             "switch_trunk": {
                 "name": "Lock Trunk"
+            }
+        },
+        "event": {
+            "remote_command": {
+                "name": "Remote command",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "success": "Success",
+                            "failure": "Failure",
+                            "unconfirmed": "Unconfirmed"
+                        }
+                    }
+                }
             }
         }
     },
