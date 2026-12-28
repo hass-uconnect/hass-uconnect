@@ -164,7 +164,9 @@ SENSOR_DESCRIPTIONS: Final[tuple[UconnectBinarySensorEntityDescription, ...]] = 
         # The vehicle keeps reporting the fault once unplugged: without this,
         # a second failed attempt would not change the state
         is_on=lambda x: (
-            None if x.charging_fault is None else x.charging_fault and x.plugged_in
+            None
+            if x.charging_status is None
+            else x.charging_status == "CHARGE_FAULT" and x.plugged_in
         ),
         on_icon="mdi:battery-alert",
         off_icon="mdi:battery-check",
@@ -241,7 +243,12 @@ async def async_setup_entry(
                 hass,
                 Platform.BINARY_SENSOR,
                 f"{DOMAIN}_{vehicle.vin}_{description.key}",
-                getattr(vehicle, description.key, None) is not None,
+                (
+                    description.is_on(vehicle)
+                    if description.is_on is not None
+                    else getattr(vehicle, description.key, None)
+                )
+                is not None,
             ):
                 entities.append(UconnectBinarySensor(coordinator, description, vehicle))
 
