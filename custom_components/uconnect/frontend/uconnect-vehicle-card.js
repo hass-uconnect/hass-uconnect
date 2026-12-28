@@ -2126,7 +2126,8 @@ class UconnectVehicleCard extends HTMLElement {
           icon: "mdi:ev-station",
           label: translate(hass, "charging"),
           value: translate(hass, chargingFault ? "tile_fault" : chargingActive ? "charging" : pluggedIn ? "plugged_in" : "not_charging"),
-          entity: chargingEntity,
+          entity: chargingFault ? entities.charging_fault : chargingEntity,
+          alert: chargingFault,
         },
         {
           icon: "mdi:car-tire-alert",
