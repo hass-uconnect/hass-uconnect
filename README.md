@@ -167,6 +167,15 @@ The options are:
 - **Pin**: needed to issue remote commands, set it here if it was left empty during setup. A change takes effect straight away, and clearing the field falls back to the PIN given during setup
 - **Deep Refresh While Charging (min, 0 disables, 15 minimum)**: how often to ask an EV to push fresh data while it is charging, 30 minutes by default. Polling alone returns a cached state of charge, so without this the extrapolated battery has nothing to correct itself against. Set it to 0 to only refresh once at the start of a charge. A change takes effect on the charge already under way. Requires a PIN and a vehicle that supports deep refresh. Three failures in a row end the refreshes for that session, since a vehicle that does not answer holds the request open for a minute each time
 - **Add command entities (Button/Lock/Switch)**: create entities for the remote commands instead of using actions only. A change is applied at once, the integration reloads the entry. The entities of an option switched off stay in Home Assistant as unavailable, delete them from the entity list if you no longer want them
+- **Remote command history (vehicles with remote start)** is off by default. Enabling it reloads the entry and adds a request to the notifications feed for each supported vehicle on each refresh.
+
+## Remote command results
+
+On Uconnect vehicles with remote start, enable **Remote command history** to see the last remote start result, last successful confirmation time and last failure reason. A successful start means Uconnect confirmed that request. It doesn't tell you whether the engine is still running. This option isn't available for Stellantis 2.0 (SSDP) entries.
+
+The **Last remote start result** sensor has a `recent_commands` attribute with up to 20 results, newest first. It also includes stops, locks, lights, horn and location requests. Home Assistant fills the list on setup without firing events for old commands. Commands sent from the manufacturer's app can take until the next refresh to appear.
+
+For automations, use the vehicle's **Remote command** event entity. Check `command` (`REON` for remote start) and `result` (`success`, `failure` or `unconfirmed`). The `uconnect_remote_command` event also includes the Home Assistant `device_id`. A reply that arrives after an unconfirmed result updates the same row and fires a new event with `late` set to true. The integration never resends a command to check its result.
 
 ## Built-in Vehicle Card
 
