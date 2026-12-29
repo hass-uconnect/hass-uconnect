@@ -43,6 +43,7 @@ from .const import (
     CONF_ADD_COMMAND_ENTITIES,
     CONF_BRAND_REGION,
     CONF_CHARGING_REFRESH_INTERVAL,
+    CONF_COMMAND_HISTORY,
     CONF_DISABLE_TLS_VERIFICATION,
     CONF_SMS_CODE,
     CONF_SSDP_STATE,
@@ -88,6 +89,7 @@ OPTIONS_SCHEMA = vol.Schema(
             default=DEFAULT_CHARGING_REFRESH_INTERVAL,
         ): vol.All(vol.Coerce(int), vol.Range(min=0, max=1440)),
         vol.Required(CONF_ADD_COMMAND_ENTITIES): bool,
+        vol.Optional(CONF_COMMAND_HISTORY, default=False): bool,
     }
 )
 

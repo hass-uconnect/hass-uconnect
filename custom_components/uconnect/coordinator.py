@@ -39,6 +39,7 @@ from .const import (
     CONF_ADD_COMMAND_ENTITIES,
     CONF_BRAND_REGION,
     CONF_CHARGING_REFRESH_INTERVAL,
+    CONF_COMMAND_HISTORY,
     CONF_DISABLE_TLS_VERIFICATION,
     DEFAULT_CHARGING_REFRESH_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
@@ -46,6 +47,7 @@ from .const import (
     EXTRA_DATA_INTERVAL,
     MIN_CHARGING_REFRESH_INTERVAL,
 )
+from .remote_command import COMMANDS, RemoteCommandMonitor
 
 if TYPE_CHECKING:
     from .ssdp.coordinator import SsdpDataUpdateCoordinator
@@ -122,6 +124,8 @@ class UconnectDataUpdateCoordinator(DataUpdateCoordinator[bool]):
     def __init__(self, hass: HomeAssistant, config_entry: UconnectConfigEntry) -> None:
         """Initialize the coordinator."""
         self.extrapolated_soc_sensors: dict = {}
+        self.command_history = bool(config_entry.options.get(CONF_COMMAND_HISTORY))
+        self.remote_command_monitors: dict[str, RemoteCommandMonitor] = {}
 
         # Data from endpoints that rarely change, refreshed less often
         self.vhr_data: dict[str, dict] = {}
@@ -220,6 +224,15 @@ class UconnectDataUpdateCoordinator(DataUpdateCoordinator[bool]):
             normalize_vehicle_numbers(vehicle)
 
         await self._async_update_extra_data()
+
+        if self.remote_command_monitors:
+            await asyncio.gather(
+                *(
+                    monitor.poll()
+                    for vin, monitor in self.remote_command_monitors.items()
+                    if vin in self.client.vehicles
+                )
+            )
 
         return True
 
@@ -330,9 +343,13 @@ class UconnectDataUpdateCoordinator(DataUpdateCoordinator[bool]):
     ) -> None:
         """Execute the given command and wait for its result"""
 
-        await self._async_run(
-            self.client.command_verify(vin, cmd, params), f"Command {cmd}"
+        monitor = self.remote_command_monitors.get(vin)
+        operation = (
+            monitor.verify(cmd, params)
+            if monitor is not None and cmd.name in COMMANDS
+            else self.client.command_verify(vin, cmd, params)
         )
+        await self._async_run(operation, f"Command {cmd}")
 
     async def async_set_charging_level(self, vin: str, level: str) -> None:
         """Set the charging level"""
@@ -378,6 +395,8 @@ class UconnectDataUpdateCoordinator(DataUpdateCoordinator[bool]):
         if (
             bool(config_entry.options.get(CONF_ADD_COMMAND_ENTITIES))
             != self._command_entities
+            or bool(config_entry.options.get(CONF_COMMAND_HISTORY))
+            != self.command_history
         ):
             # The new coordinator reads the other options
             hass.config_entries.async_schedule_reload(config_entry.entry_id)

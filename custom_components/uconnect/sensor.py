@@ -284,6 +284,16 @@ async def async_setup_entry(
     for vehicle in coordinator.client.vehicles.values():
         vin = vehicle.vin
 
+        if vin in coordinator.remote_command_monitors:
+            entities.extend(
+                UconnectRemoteResultSensor(coordinator, vehicle, key, icon)
+                for key, icon in (
+                    ("last_remote_start_result", "mdi:engine"),
+                    ("last_remote_start_confirmation", "mdi:clock-check-outline"),
+                    ("last_remote_start_failure_reason", "mdi:alert-circle-outline"),
+                )
+            )
+
         for description in SENSOR_DESCRIPTIONS:
             if add(
                 vin,
@@ -310,6 +320,58 @@ async def async_setup_entry(
             entities.append(UconnectChargingRateSensor(coordinator, vehicle))
 
     async_add_entities(entities)
+
+
+class UconnectRemoteResultSensor(SensorEntity, UconnectEntity):
+    _unrecorded_attributes = frozenset({"recent_commands"})
+
+    def __init__(
+        self,
+        coordinator: UconnectDataUpdateCoordinator,
+        vehicle: Vehicle,
+        key: str,
+        icon: str,
+    ) -> None:
+        super().__init__(coordinator, vehicle)
+        self._key = key
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{DOMAIN}_{vehicle.vin}_{key}"
+        self._attr_icon = icon
+        if key == "last_remote_start_result":
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = ["success", "failure", "unconfirmed"]
+        if key == "last_remote_start_confirmation":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    @property
+    def native_value(self) -> str | datetime | None:
+        monitor = self.coordinator.remote_command_monitors[self._vin]
+        if self._key == "last_remote_start_result":
+            return monitor.last.result if monitor.last else None
+        if self._key == "last_remote_start_confirmation":
+            return (
+                dt_util.parse_datetime(monitor.last_success)
+                if monitor.last_success
+                else None
+            )
+        return monitor.failure_reason
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        monitor = self.coordinator.remote_command_monitors[self._vin]
+        if self._key == "last_remote_start_failure_reason" and monitor.failure_at:
+            return {"occurred_at": monitor.failure_at}
+        if self._key == "last_remote_start_result":
+            attributes: dict[str, Any] = {"recent_commands": monitor.recent_commands}
+            if last := monitor.last:
+                attributes.update(
+                    occurred_at=last.occurred_at,
+                    source=last.source,
+                    reason=last.reason,
+                    late=last.late,
+                )
+            return attributes
+        return None
 
 
 class UconnectSensor(SensorEntity, UconnectEntity):

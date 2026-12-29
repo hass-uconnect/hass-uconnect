@@ -60,7 +60,8 @@
                     "scan_interval": "Intervallo di aggiornamento (min)",
                     "pin": "PIN",
                     "charging_refresh_interval": "Aggiornamento completo durante la ricarica (min, 0 disattiva, minimo 15)",
-                    "add_command_entities": "Aggiungi entità di comando (pulsante/serratura/interruttore)"
+                    "add_command_entities": "Aggiungi entità di comando (pulsante/serratura/interruttore)",
+                    "command_history": "Cronologia dei comandi remoti (veicoli con avviamento da remoto)"
                 }
             },
             "ssdp_menu": {
@@ -410,6 +411,20 @@
             },
             "gps_fix_status": {
                 "name": "Stato del fix GPS"
+            },
+            "last_remote_start_result": {
+                "name": "Esito dell’ultimo avviamento remoto",
+                "state": {
+                    "success": "Riuscito",
+                    "failure": "Non riuscito",
+                    "unconfirmed": "Non confermato"
+                }
+            },
+            "last_remote_start_confirmation": {
+                "name": "Ultima conferma di avviamento remoto"
+            },
+            "last_remote_start_failure_reason": {
+                "name": "Motivo dell’ultimo avviamento remoto non riuscito"
             }
         },
         "switch": {
@@ -430,6 +445,20 @@
             },
             "switch_trunk": {
                 "name": "Blocca bagagliaio"
+            }
+        },
+        "event": {
+            "remote_command": {
+                "name": "Comando remoto",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "success": "Riuscito",
+                            "failure": "Non riuscito",
+                            "unconfirmed": "Non confermato"
+                        }
+                    }
+                }
             }
         }
     },

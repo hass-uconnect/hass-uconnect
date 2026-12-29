@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.typing import ConfigType
+from py_uconnect.command import COMMAND_ENGINE_ON
 
 from .config_flow import entry_unique_id
 from .const import BRANDS, CONF_BRAND_REGION, DOMAIN, is_ssdp_brand
@@ -20,6 +22,7 @@ from .frontend_cards import (
     async_setup_frontend_cards,
     async_unload_frontend_cards_if_last_entry,
 )
+from .remote_command import RemoteCommandMonitor, history_store
 from .services import async_setup_services, async_unload_services
 from .ssdp.coordinator import (
     SsdpDataUpdateCoordinator,
@@ -38,6 +41,7 @@ PLATFORMS: list[Platform] = [
     Platform.SWITCH,
     Platform.BUTTON,
     Platform.SELECT,
+    Platform.EVENT,
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -110,6 +114,22 @@ async def async_setup_entry(
     # Raises ConfigEntryNotReady, or ConfigEntryAuthFailed to start reauth
     await coordinator.async_config_entry_first_refresh()
 
+    if (
+        isinstance(coordinator, UconnectDataUpdateCoordinator)
+        and coordinator.command_history
+    ):
+        for vehicle in coordinator.client.vehicles.values():
+            if vehicle.supports(COMMAND_ENGINE_ON):
+                coordinator.remote_command_monitors[vehicle.vin] = RemoteCommandMonitor(
+                    hass, coordinator, vehicle.vin
+                )
+        await asyncio.gather(
+            *(
+                monitor.async_setup()
+                for monitor in coordinator.remote_command_monitors.values()
+            )
+        )
+
     config_entry.runtime_data = coordinator
     await async_setup_frontend_cards(hass)
     # The tracker last: it looks up the entity of the picture it shows on maps
@@ -165,3 +185,11 @@ async def async_remove_entry(
     """Release the vehicles of a removed entry to the other entries"""
 
     async_release_vehicles(hass, config_entry.entry_id)
+    if is_ssdp_brand(config_entry.data[CONF_BRAND_REGION]):
+        return
+    for device in dr.async_entries_for_config_entry(
+        dr.async_get(hass), config_entry.entry_id
+    ):
+        for domain, vin in device.identifiers:
+            if domain == DOMAIN:
+                await history_store(hass, config_entry.entry_id, vin).async_remove()

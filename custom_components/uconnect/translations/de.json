@@ -60,7 +60,8 @@
                     "scan_interval": "Abfrageintervall (min)",
                     "pin": "PIN",
                     "charging_refresh_interval": "Vollständige Aktualisierung beim Laden (min, 0 deaktiviert, mindestens 15)",
-                    "add_command_entities": "Steuerungsentitäten hinzufügen (Taste/Schloss/Schalter)"
+                    "add_command_entities": "Steuerungsentitäten hinzufügen (Taste/Schloss/Schalter)",
+                    "command_history": "Verlauf der Fernbefehle (Fahrzeuge mit Fernstart)"
                 }
             },
             "ssdp_menu": {
@@ -410,6 +411,20 @@
             },
             "gps_fix_status": {
                 "name": "GPS-Fix-Status"
+            },
+            "last_remote_start_result": {
+                "name": "Ergebnis des letzten Fernstarts",
+                "state": {
+                    "success": "Erfolgreich",
+                    "failure": "Fehlgeschlagen",
+                    "unconfirmed": "Unbestätigt"
+                }
+            },
+            "last_remote_start_confirmation": {
+                "name": "Letzte Fernstartbestätigung"
+            },
+            "last_remote_start_failure_reason": {
+                "name": "Letzter Fehlergrund beim Fernstart"
             }
         },
         "switch": {
@@ -430,6 +445,20 @@
             },
             "switch_trunk": {
                 "name": "Kofferraum verriegeln"
+            }
+        },
+        "event": {
+            "remote_command": {
+                "name": "Fernbefehl",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "success": "Erfolgreich",
+                            "failure": "Fehlgeschlagen",
+                            "unconfirmed": "Unbestätigt"
+                        }
+                    }
+                }
             }
         }
     },

@@ -60,7 +60,8 @@
                     "scan_interval": "Intervalle d'interrogation (min)",
                     "pin": "Code PIN",
                     "charging_refresh_interval": "Actualisation complète pendant la charge (min, 0 pour désactiver, 15 minimum)",
-                    "add_command_entities": "Ajouter les entités de commande (bouton/verrou/interrupteur)"
+                    "add_command_entities": "Ajouter les entités de commande (bouton/verrou/interrupteur)",
+                    "command_history": "Historique des commandes à distance (véhicules avec démarrage à distance)"
                 }
             },
             "ssdp_menu": {
@@ -410,6 +411,20 @@
             },
             "gps_fix_status": {
                 "name": "État du fix GPS"
+            },
+            "last_remote_start_result": {
+                "name": "Résultat du dernier démarrage à distance",
+                "state": {
+                    "success": "Réussite",
+                    "failure": "Échec",
+                    "unconfirmed": "Non confirmé"
+                }
+            },
+            "last_remote_start_confirmation": {
+                "name": "Dernière confirmation de démarrage à distance"
+            },
+            "last_remote_start_failure_reason": {
+                "name": "Motif du dernier échec de démarrage à distance"
             }
         },
         "switch": {
@@ -430,6 +445,20 @@
             },
             "switch_trunk": {
                 "name": "Verrouiller le coffre"
+            }
+        },
+        "event": {
+            "remote_command": {
+                "name": "Commande à distance",
+                "state_attributes": {
+                    "event_type": {
+                        "state": {
+                            "success": "Réussite",
+                            "failure": "Échec",
+                            "unconfirmed": "Non confirmé"
+                        }
+                    }
+                }
             }
         }
     },
