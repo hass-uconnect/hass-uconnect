@@ -19,7 +19,7 @@ from py_uconnect import (
     AuthenticationError,
     Command,
     CommandTimeoutError,
-    PinAuthenticationError,
+    UconnectConnectionError,
     UconnectError,
 )
 from py_uconnect.client import OPERATION_FAILED, OPERATION_SUCCEEDED
@@ -309,22 +309,77 @@ class RemoteCommandMonitor:
                 notices[notice.key] = notice
         return sorted(notices.values(), key=lambda n: n.at)
 
-    def _project(self, notice: Notice) -> None:
+    def _project(self, notice: Notice) -> bool:
         data = notice.data
         if data.command != "REON":
-            return
+            return False
+        changed = False
         if (
             self.last is None
             or notice.key == self._last_key
             or data.occurred_at >= self.last.occurred_at
         ):
-            self.last = data
-            self._last_key = notice.key
+            if self.last != data or self._last_key != notice.key:
+                self.last = data
+                self._last_key = notice.key
+                changed = True
         if data.result == "success" and data.occurred_at >= (self.last_success or ""):
-            self.last_success = data.occurred_at
+            if self.last_success != data.occurred_at:
+                self.last_success = data.occurred_at
+                changed = True
         if data.result == "failure" and data.occurred_at >= (self.failure_at or ""):
-            self.failure_reason = data.reason
-            self.failure_at = data.occurred_at
+            if (
+                self.failure_reason != data.reason
+                or self.failure_at != data.occurred_at
+            ):
+                self.failure_reason = data.reason
+                self.failure_at = data.occurred_at
+                changed = True
+        return changed
+
+    def _enrich_failure(self, notice: Notice) -> bool:
+        if (
+            notice.data.result != "failure"
+            or not notice.data.reason
+            or notice.data.reason == "FAILED"
+        ):
+            return False
+        changed = False
+        enriched: Notice | None = None
+        for index, current in enumerate(self._history):
+            if current.key != notice.key:
+                continue
+            if current.data.result == "failure" and current.data.reason == "FAILED":
+                enriched = replace(
+                    current,
+                    data=replace(current.data, reason=notice.data.reason),
+                )
+                self._history[index] = enriched
+                changed = True
+            break
+        if (
+            self._last_key == notice.key
+            and self.last is not None
+            and self.last.result == "failure"
+            and self.last.reason == "FAILED"
+        ):
+            self.last = replace(self.last, reason=notice.data.reason)
+            changed = True
+        target = (
+            enriched.data
+            if enriched is not None
+            else (self.last if self._last_key == notice.key else None)
+        )
+        if (
+            target is not None
+            and target.command == "REON"
+            and target.result == "failure"
+            and self.failure_reason == "FAILED"
+            and self.failure_at == target.occurred_at
+        ):
+            self.failure_reason = notice.data.reason
+            changed = True
+        return changed
 
     @property
     def recent_commands(self) -> list[dict[str, Any]]:
@@ -335,7 +390,15 @@ class RemoteCommandMonitor:
             if current.key != notice.key:
                 continue
             if notice.data.source == "uconnect" and (
-                current.data.source == "home_assistant" or current.data.late
+                current.data.source == "home_assistant"
+                or current.data.late
+                or (
+                    current.data.result == notice.data.result
+                    and (
+                        current.data.reason == notice.data.reason
+                        or notice.data.reason == "FAILED"
+                    )
+                )
             ):
                 return False
             if current == notice:
@@ -400,10 +463,10 @@ class RemoteCommandMonitor:
                     if key in self._seen:
                         if notice.data.result == "unconfirmed":
                             continue
+                        changed |= self._enrich_failure(notice)
                         changed |= self._record(notice)
                         if restore_summary and notice.data.command == "REON":
-                            self._project(notice)
-                            changed = True
+                            changed |= self._project(notice)
                         continue
                     recovered = key in self._pending
                     if startup and (recovered or notice.at > self._installed):
@@ -422,13 +485,24 @@ class RemoteCommandMonitor:
                             ),
                         )
                     elif not seed and notice.at < max(self._baseline, now - MAX_AGE_MS):
-                        changed |= self._record(notice)
+                        updated = self._record(notice)
+                        updated |= self._project(notice)
+                        if updated:
+                            if (
+                                notice.data.result == "unconfirmed"
+                                and notice.at >= now - PENDING_TTL_MS
+                            ):
+                                self._pending[key] = Pending(
+                                    notice.at, notice.data.command, True, "uconnect"
+                                )
+                            else:
+                                self._seen[key] = notice.at
+                            changed = True
                         continue
                     self._record(notice)
                     if (
                         notice.data.result == "unconfirmed"
-                        and not startup
-                        and notice.at >= self._installed
+                        and notice.at >= now - PENDING_TTL_MS
                     ):
                         self._pending[key] = Pending(
                             notice.at, notice.data.command, True, "uconnect"
@@ -491,7 +565,7 @@ class RemoteCommandMonitor:
         finally:
             self._active -= 1
 
-    async def _reported_timeout(self, cid: str) -> bool:
+    async def _operation_outcome(self, cid: str) -> Outcome | None:
         api = self.coordinator.client.api
         for endpoint in (
             api.get_remote_operation_last_status,
@@ -505,9 +579,16 @@ class RemoteCommandMonitor:
             if not isinstance(reply, dict):
                 continue
             status = reply.get("status") or reply.get("responseStatus")
-            if isinstance(status, str) and status.casefold() == "timeout":
-                return True
-        return False
+            if not isinstance(status, str):
+                continue
+            normalized = status.casefold()
+            if normalized in OPERATION_SUCCEEDED:
+                return "success"
+            if normalized == "timeout":
+                return "unconfirmed"
+            if normalized in OPERATION_FAILED or normalized == "fail":
+                return "failure"
+        return None
 
     async def _verify(self, command: Command, params: dict[str, Any] | None) -> bool:
         client = self.coordinator.client
@@ -516,13 +597,23 @@ class RemoteCommandMonitor:
                 cid = await client.command(self.vin, command, params)
         except AuthenticationError:
             await self._finish(command.name, None, "failure", "NOT_AUTHORIZED")
-            raise PinAuthenticationError("Authorization rejected") from None
-        except (UconnectError, OSError, ValueError) as exc:
-            if isinstance(exc, APIError) and exc.status in REJECTED_STATUSES:
+            raise
+        except APIError as exc:
+            if exc.status in REJECTED_STATUSES:
                 reason = "NOT_AUTHORIZED" if exc.status in {401, 403} else "REJECTED"
                 await self._finish(command.name, None, "failure", reason)
-                return False
-            cid = None
+            else:
+                await self._finish(command.name, None, "unconfirmed", "NO_CONFIRMATION")
+            raise
+        except (UconnectError, ValueError):
+            await self._finish(command.name, None, "unconfirmed", "NO_CONFIRMATION")
+            raise
+        except TimeoutError as exc:
+            await self._finish(command.name, None, "unconfirmed", "NO_CONFIRMATION")
+            raise CommandTimeoutError("No command receipt") from exc
+        except OSError as exc:
+            await self._finish(command.name, None, "unconfirmed", "NO_CONFIRMATION")
+            raise UconnectConnectionError(str(exc) or type(exc).__name__) from exc
         if not isinstance(cid, str) or not cid:
             await self._finish(command.name, None, "unconfirmed", "NO_CONFIRMATION")
             raise CommandTimeoutError("No command receipt")
@@ -551,8 +642,13 @@ class RemoteCommandMonitor:
             if match.data.result == "unconfirmed":
                 raise CommandTimeoutError("No command result")
             return match.data.result == "success"
-        if ok is False and not await self._reported_timeout(cid):
-            await self._finish(command.name, key, "failure", "FAILED")
-            return False
+        if ok is False:
+            outcome = await self._operation_outcome(cid)
+            if outcome == "success":
+                await self._finish(command.name, key, "success", None)
+                return True
+            if outcome == "failure":
+                await self._finish(command.name, key, "failure", "FAILED")
+                return False
         await self._finish(command.name, key, "unconfirmed", "NO_CONFIRMATION")
         raise CommandTimeoutError("No command result")
