@@ -365,10 +365,23 @@ class UconnectDataUpdateCoordinator(DataUpdateCoordinator[bool]):
         The result is not awaited: vehicles do not report it like for commands.
         """
 
-        await self._async_call(
-            self.client.api.send_destination(vin, latitude, longitude, name),
-            "Send destination",
-        )
+        from py_uconnect.api import _correlation_id
+
+        location = {"latitude": latitude, "longitude": longitude, "name": name}
+        body = {
+            "command": "SDV",
+            "params": {
+                "location": {k: v for k, v in location.items() if v is not None},
+                "routePreference": "Fast",
+                "poiInfoProvider": "CUSTOM_ADDRESS",
+            },
+        }
+
+        async def send() -> str:
+            response = await self.client.api._post("v2", vin, "sdv/location/", body=body)
+            return _correlation_id(response, "send destination")
+
+        await self._async_call(send(), "Send destination")
 
     async def update_options(
         self, hass: HomeAssistant, config_entry: UconnectConfigEntry
